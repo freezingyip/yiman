@@ -42,28 +42,27 @@ class SetMangaChapterFlags(
         )
     }
 
-    suspend fun awaitSetSortingModeOrFlipOrder(manga: Manga, flag: Long): Boolean {
-        val newFlags = manga.chapterFlags.let {
-            if (manga.sorting == flag) {
-                // Just flip the order
-                val orderFlag = if (manga.sortDescending()) {
-                    Manga.CHAPTER_SORT_ASC
-                } else {
-                    Manga.CHAPTER_SORT_DESC
-                }
-                it.setFlag(orderFlag, Manga.CHAPTER_SORT_DIR_MASK)
-            } else {
-                // Set new flag with ascending order
-                it
-                    .setFlag(flag, Manga.CHAPTER_SORTING_MASK)
-                    .setFlag(Manga.CHAPTER_SORT_ASC, Manga.CHAPTER_SORT_DIR_MASK)
-            }
+    suspend fun awaitSetSortingModeOrFlipOrder(manga: Manga, sortingMode: Long): Boolean {
+        val direction = if (manga.sorting == sortingMode && !manga.sortDescending()) {
+            Manga.CHAPTER_SORT_DESC
+        } else {
+            Manga.CHAPTER_SORT_ASC
         }
+        return awaitSetSorting(manga, sortingMode, direction)
+    }
+
+    suspend fun awaitSetSorting(manga: Manga, sortingMode: Long, sortingDirection: Long): Boolean {
         return mangaRepository.update(
             MangaUpdate(manga.id) {
-                chapterFlags = newFlags
+                chapterFlags = manga.chapterFlags
+                    .setFlag(sortingMode, Manga.CHAPTER_SORTING_MASK)
+                    .setFlag(sortingDirection, Manga.CHAPTER_SORT_DIR_MASK)
             },
         )
+    }
+
+    suspend fun awaitSetSortingForLibrary(sortingMode: Long, sortingDirection: Long): Boolean {
+        return mangaRepository.updateFavoriteChapterSorting(sortingMode or sortingDirection)
     }
 
     suspend fun awaitSetAllFlags(

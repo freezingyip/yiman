@@ -30,25 +30,11 @@ class UpdateManga(
         timeZone: TimeZone = TimeZone.currentSystemDefault(),
         dateTime: LocalDateTime = Clock.System.now().toLocalDateTime(timeZone),
         window: ClosedRange<Instant>? = fetchInterval.getWindow(dateTime.date, timeZone),
-    ): Boolean {
-        return mangaRepository.update(
-            fetchInterval.withFetchInterval(manga, dateTime, timeZone, window),
-        )
-    }
-
-    /**
-     * Updates the fetch interval and marks the chapter list as changed in a single write.
-     */
-    suspend fun awaitUpdateFetchIntervalAndLastUpdate(
-        manga: Manga,
-        timeZone: TimeZone,
-        dateTime: LocalDateTime,
-        window: ClosedRange<Instant>?,
-        foundRelease: Boolean,
+        foundRelease: Boolean = false,
     ): Boolean {
         return mangaRepository.update(
             fetchInterval.withFetchInterval(manga, dateTime, timeZone, window, foundRelease).apply {
-                lastUpdate = Clock.System.now()
+                if (foundRelease) lastUpdate = Clock.System.now()
             },
         )
     }

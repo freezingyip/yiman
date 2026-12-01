@@ -22,11 +22,13 @@ import eu.kanade.presentation.manga.DownloadAction
 import eu.kanade.tachiyomi.data.cache.CoverCache
 import eu.kanade.tachiyomi.data.download.DownloadCache
 import eu.kanade.tachiyomi.data.download.DownloadManager
+import eu.kanade.tachiyomi.data.library.LibraryUpdateWorker
 import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.source.model.SManga
 import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.util.chapter.getChapterToResume
 import eu.kanade.tachiyomi.util.removeCovers
+import eu.kanade.tachiyomi.util.system.workManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -40,6 +42,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.runningFold
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -66,6 +69,7 @@ import tachiyomi.domain.history.repository.HistoryRepository
 import tachiyomi.domain.library.model.LibraryDisplayMode
 import tachiyomi.domain.library.model.LibraryManga
 import tachiyomi.domain.library.model.LibrarySort
+import tachiyomi.domain.library.model.plus
 import tachiyomi.domain.library.model.sort
 import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.domain.manga.interactor.GetLibraryManga
@@ -138,9 +142,17 @@ class LibraryViewModel(
     }
         .distinctUntilChanged()
 
+    private val libraryCategories = combine(
+        getCategories.subscribe(),
+        libraryPreferences.categorizedDisplaySettings.changes(),
+        libraryPreferences.sortingMode.changes(),
+    ) { categories, useCategorySort, sort ->
+        if (useCategorySort) categories else categories.map { it.copy(flags = it.flags + sort) }
+    }
+
     // Tracks are only used by tracker filters and the tracker score sort, and loading every track is slow on
     // large libraries
-    private val tracks = combine(getCategories.subscribe(), getTrackingFiltersFlow()) { categories, trackingFilters ->
+    private val tracks = combine(libraryCategories, getTrackingFiltersFlow()) { categories, trackingFilters ->
         trackingFilters.values.any { it != TriState.DISABLED } ||
             categories.any { it.sort.type == LibrarySort.Type.TrackerMean }
     }
@@ -149,9 +161,9 @@ class LibraryViewModel(
 
     // Shared separately so search, selection and dialog changes still reach [state] before the
     // first query result
-    private val library = combine(
+    private val libraryData = combine(
         searchQuery.debounce(0.25.seconds),
-        getCategories.subscribe(),
+        libraryCategories,
         getFavoritesFlow(),
         combine(tracks, getTrackingFiltersFlow(), ::Pair),
         getLibraryItemPreferencesFlow(),
@@ -178,12 +190,23 @@ class LibraryViewModel(
         )
     }
         .distinctUntilChanged()
-        .map { data ->
+
+    private val library = combine(
+        libraryData,
+        LibraryUpdateWorker.observeRunning(context.workManager),
+        ::Pair,
+    )
+        .runningFold(null as Library?) { previous, (data, isUpdating) ->
             Library(
                 data = data,
                 groupedFavorites = data.favorites
                     .applyGrouping(data.categories, data.showSystemCategory)
-                    .applySort(data.favoritesById, data.tracksMap, data.loggedInTrackerIds),
+                    .applySort(
+                        data.favoritesById,
+                        data.tracksMap,
+                        data.loggedInTrackerIds,
+                        heldOrder = if (isUpdating) previous?.groupedFavorites.orEmpty() else emptyMap(),
+                    ),
             )
         }
         .flowOn(Dispatchers.Default)
@@ -309,6 +332,7 @@ class LibraryViewModel(
         favoritesById: Map<Long, LibraryItem>,
         trackMap: Map<Long, List<Track>>,
         loggedInTrackerIds: Set<Long>,
+        heldOrder: Map<Category, List<Long>>,
     ): Map<Category, List</* LibraryItem */ Long>> {
         // The collator already ignores case, and lowercasing on every comparison is slow on large libraries
         val sortAlphabetically: (LibraryItem, LibraryItem) -> Int = { manga1, manga2 ->
@@ -371,6 +395,12 @@ class LibraryViewModel(
         }
 
         return mapValues { (category, mangaIds) ->
+            val previousIds = heldOrder[category]
+            if (previousIds != null && category.sort.type != LibrarySort.Type.Random) {
+                val remaining = mangaIds.toMutableSet()
+                return@mapValues previousIds.filter(remaining::remove) + remaining
+            }
+
             val sortedIds = if (category.sort.type == LibrarySort.Type.Random) {
                 mangaIds.shuffled(Random(libraryPreferences.randomSortSeed.get()))
             } else {

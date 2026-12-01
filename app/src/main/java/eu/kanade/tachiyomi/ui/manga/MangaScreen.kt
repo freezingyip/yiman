@@ -237,6 +237,8 @@ class MangaScreen(
                 onUnreadFilterChanged = viewModel::setUnreadFilter,
                 onBookmarkedFilterChanged = viewModel::setBookmarkedFilter,
                 onSortModeChanged = viewModel::setSorting,
+                onResetSortingToDefault = viewModel::resetSortingToDefault,
+                onApplySortingToLibrary = viewModel::applySortingToLibrary,
                 onDisplayModeChanged = viewModel::setDisplayMode,
                 onSetAsDefault = viewModel::setCurrentSettingsAsDefault,
                 onResetToDefault = viewModel::resetToDefaultSettings,

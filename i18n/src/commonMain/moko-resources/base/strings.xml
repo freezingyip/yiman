@@ -72,7 +72,7 @@
     <string name="action_sort_count">Total entries</string>
     <string name="action_sort_total">Total chapters</string>
     <string name="action_sort_last_read">Last read</string>
-    <string name="action_sort_last_manga_update">Last update check</string>
+    <string name="action_sort_last_manga_update">Last updated (new chapters)</string>
     <string name="action_sort_unread_count">Unread count</string>
     <string name="action_sort_latest_chapter">Latest chapter</string>
     <string name="action_sort_chapter_fetch_date">Chapter fetch date</string>
@@ -806,6 +806,10 @@
     <string name="show_chapter_number">Chapter number</string>
     <string name="sort_by_source">By source</string>
     <string name="sort_by_number">By chapter number</string>
+    <string name="use_default_sort">Use default sort</string>
+    <string name="apply_chapter_sort_to_library">Apply chapter sort to all library entries</string>
+    <string name="confirm_apply_chapter_sort_to_library">Use this chapter order for every entry in your library and as the default for new entries.</string>
+    <string name="chapter_sort_applied_to_library">Chapter sort applied to your library</string>
     <string name="sort_by_upload_date">By upload date</string>
     <string name="manga_download">Download</string>
     <string name="download_unread">Unread</string>

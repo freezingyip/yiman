@@ -54,6 +54,7 @@ import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -975,6 +976,32 @@ class MangaViewModel(
 
         appScope.launch {
             setMangaChapterFlags.awaitSetSortingModeOrFlipOrder(manga, sort)
+        }
+    }
+
+    fun resetSortingToDefault() {
+        val manga = successState?.manga ?: return
+        appScope.launch {
+            setMangaChapterFlags.awaitSetSorting(
+                manga,
+                libraryPreferences.sortChapterBySourceOrNumber.get(),
+                libraryPreferences.sortChapterByAscendingOrDescending.get(),
+            )
+        }
+    }
+
+    fun applySortingToLibrary() {
+        val manga = successState?.manga ?: return
+        val direction = manga.chapterFlags and Manga.CHAPTER_SORT_DIR_MASK
+        viewModelScope.launch {
+            val updated = appScope.async {
+                if (!setMangaChapterFlags.awaitSetSortingForLibrary(manga.sorting, direction)) return@async false
+                libraryPreferences.sortChapterBySourceOrNumber.set(manga.sorting)
+                libraryPreferences.sortChapterByAscendingOrDescending.set(direction)
+                true
+            }.await()
+            val message = if (updated) MR.strings.chapter_sort_applied_to_library else MR.strings.internal_error
+            snackbarHostState.showSnackbar(message = context.stringResource(message))
         }
     }
 

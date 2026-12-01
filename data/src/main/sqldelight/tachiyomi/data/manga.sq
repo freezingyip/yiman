@@ -258,6 +258,12 @@ UPDATE manga SET
     state_initialized = coalesce(:stateInitialized, state_initialized)
 WHERE id = :id;
 
+updateFavoriteChapterSorting:
+UPDATE manga
+SET user_chapter_flags = (user_chapter_flags & :preservedFlagsMask) | :sortingFlags
+WHERE user_favorite_at IS NOT NULL
+    AND (user_chapter_flags & :sortingMask) != :sortingFlags;
+
 updateRemote:
 UPDATE manga SET
     remote_title = coalesce(:remoteTitle, remote_title),

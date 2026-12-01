@@ -224,6 +224,10 @@
     <string name="show_chapter_number">章節編號</string>
     <string name="sort_by_source">遵循來源</string>
     <string name="sort_by_number">章節編號</string>
+    <string name="use_default_sort">使用預設排序</string>
+    <string name="apply_chapter_sort_to_library">將章節排序套用至整個書櫃</string>
+    <string name="confirm_apply_chapter_sort_to_library">將此章節排序套用至書櫃內所有作品，並設為新作品的預設排序。</string>
+    <string name="chapter_sort_applied_to_library">已將章節排序套用至書櫃</string>
     <string name="completed">已完結</string>
     <string name="score">評分</string>
     <string name="title">標題</string>
@@ -573,7 +577,7 @@
     <string name="action_close">關閉</string>
     <string name="source_empty_screen">找不到來源</string>
     <string name="source_filter_empty_screen">找不到已安裝的來源</string>
-    <string name="action_sort_last_manga_update">上次檢查更新</string>
+    <string name="action_sort_last_manga_update">最後更新（新增章節）</string>
     <string name="action_sort_unread_count">未讀章數</string>
     <string name="download_notifier_split_page_not_found">分割時找不到第 %d 頁</string>
     <string name="split_tall_images_summary">用以改善閱讀器效能</string>

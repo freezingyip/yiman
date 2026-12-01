@@ -6,7 +6,7 @@ CREATE TABLE category(
 );
 
 -- Insert system category
-INSERT OR IGNORE INTO category(id, name, `order`, flags) VALUES (0, "", -1, 0);
+INSERT OR IGNORE INTO category(id, name, `order`, flags) VALUES (0, "", -1, 8);
 -- Disallow deletion of default category
 CREATE TRIGGER IF NOT EXISTS system_category_delete_trigger BEFORE DELETE
 ON category

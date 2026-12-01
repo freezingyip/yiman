@@ -58,6 +58,8 @@ interface MangaRepository {
 
     suspend fun updateAll(mangaUpdates: List<MangaUpdate>): Boolean
 
+    suspend fun updateFavoriteChapterSorting(sortingFlags: Long): Boolean
+
     suspend fun insertNetworkManga(manga: List<Manga>): List<Manga>
 
     /** Imports a new manga and its chapters atomically without modifying an existing manga. */

@@ -9,6 +9,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -180,6 +181,16 @@ private fun ColumnScope.SortPage(
             trackerMeanPair,
             MR.strings.action_sort_random to LibrarySort.Type.Random,
         )
+    }
+
+    TextButton(
+        onClick = {
+            val default = LibrarySort.default
+            viewModel.setSort(category, default.type, default.direction)
+        },
+        modifier = Modifier.padding(horizontal = TabbedDialogPaddings.Horizontal),
+    ) {
+        Text(stringResource(MR.strings.use_default_sort))
     }
 
     options.map { (titleRes, mode) ->

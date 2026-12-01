@@ -1,0 +1,14 @@
+-- Old builds advanced this time for chapter metadata changes. Recover it from stored chapter additions.
+UPDATE manga
+SET state_chapter_last_update = (
+    SELECT max(nullif(chapter.state_date_fetch, 0))
+    FROM chapter
+    WHERE chapter.manga_id = manga.id
+        AND NOT EXISTS (
+            SELECT 1
+            FROM excluded_scanlator
+            WHERE excluded_scanlator.manga_id = chapter.manga_id
+                AND excluded_scanlator.scanlator = chapter.remote_scanlator
+        )
+)
+WHERE user_favorite_at IS NOT NULL;

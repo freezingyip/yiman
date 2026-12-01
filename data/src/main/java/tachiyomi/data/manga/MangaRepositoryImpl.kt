@@ -200,6 +200,21 @@ class MangaRepositoryImpl(
         }
     }
 
+    override suspend fun updateFavoriteChapterSorting(sortingFlags: Long): Boolean {
+        val sortingMask = Manga.CHAPTER_SORTING_MASK or Manga.CHAPTER_SORT_DIR_MASK
+        return try {
+            database.mangaQueries.updateFavoriteChapterSorting(
+                preservedFlagsMask = sortingMask.inv(),
+                sortingFlags = sortingFlags and sortingMask,
+                sortingMask = sortingMask,
+            )
+            true
+        } catch (e: Exception) {
+            logcat(LogPriority.ERROR, e)
+            false
+        }
+    }
+
     override suspend fun insertNetworkManga(manga: List<Manga>): List<Manga> {
         return database.transactionWithResult {
             manga.map {

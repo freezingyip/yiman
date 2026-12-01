@@ -50,8 +50,8 @@ class LibraryFlagsTest {
     @Test
     fun `Test default flags`() {
         val sort = LibrarySort.default
-        val flag = sort.type + sort.direction
-
-        flag shouldBe 0b01000000
+        sort.type shouldBe LibrarySort.Type.LastUpdate
+        sort.direction shouldBe LibrarySort.Direction.Descending
+        sort.flag shouldBe 0b00001000
     }
 }

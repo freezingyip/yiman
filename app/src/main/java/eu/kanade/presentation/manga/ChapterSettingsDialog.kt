@@ -50,10 +50,37 @@ fun ChapterSettingsDialog(
     scanlatorFilterActive: Boolean,
     onScanlatorFilterClicked: (() -> Unit),
     onSortModeChanged: (Long) -> Unit,
+    onResetSortingToDefault: () -> Unit,
+    onApplySortingToLibrary: () -> Unit,
     onDisplayModeChanged: (Long) -> Unit,
     onSetAsDefault: (applyToExistingManga: Boolean) -> Unit,
     onResetToDefault: () -> Unit,
 ) {
+    var showApplySortingDialog by rememberSaveable { mutableStateOf(false) }
+    if (showApplySortingDialog) {
+        AlertDialog(
+            onDismissRequest = { showApplySortingDialog = false },
+            title = { Text(stringResource(MR.strings.apply_chapter_sort_to_library)) },
+            text = { Text(stringResource(MR.strings.confirm_apply_chapter_sort_to_library)) },
+            dismissButton = {
+                TextButton(onClick = { showApplySortingDialog = false }) {
+                    Text(stringResource(MR.strings.action_cancel))
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onApplySortingToLibrary()
+                        showApplySortingDialog = false
+                        onDismissRequest()
+                    },
+                ) {
+                    Text(stringResource(MR.strings.action_ok))
+                }
+            },
+        )
+    }
+
     var showSetAsDefaultDialog by rememberSaveable { mutableStateOf(false) }
     if (showSetAsDefaultDialog) {
         SetAsDefaultDialog(
@@ -106,11 +133,25 @@ fun ChapterSettingsDialog(
                     )
                 }
                 1 -> {
+                    TextButton(
+                        onClick = onResetSortingToDefault,
+                        modifier = Modifier.padding(horizontal = TabbedDialogPaddings.Horizontal),
+                        enabled = manga != null,
+                    ) {
+                        Text(stringResource(MR.strings.use_default_sort))
+                    }
                     SortPage(
                         sortingMode = manga?.sorting ?: 0,
                         sortDescending = manga?.sortDescending() ?: false,
                         onItemSelected = onSortModeChanged,
                     )
+                    TextButton(
+                        onClick = { showApplySortingDialog = true },
+                        modifier = Modifier.padding(horizontal = TabbedDialogPaddings.Horizontal),
+                        enabled = manga != null,
+                    ) {
+                        Text(stringResource(MR.strings.apply_chapter_sort_to_library))
+                    }
                 }
                 2 -> {
                     DisplayPage(

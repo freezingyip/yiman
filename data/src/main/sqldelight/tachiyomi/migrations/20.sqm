@@ -1,0 +1,11 @@
+-- The legacy source-descending setting had zero sorting bits. Keep the filter and display bits.
+UPDATE manga
+SET user_chapter_flags = user_chapter_flags | 256
+WHERE user_favorite_at IS NOT NULL
+    AND (user_chapter_flags & 769) = 0;
+
+-- Existing categories inherited alphabetical ascending; the system category was seeded with zero.
+UPDATE category
+SET flags = (flags & ~124) | 8
+WHERE (flags & 124) = 64
+    OR (id = 0 AND (flags & 124) = 0);
