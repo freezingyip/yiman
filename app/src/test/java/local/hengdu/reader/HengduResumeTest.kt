@@ -50,7 +50,20 @@ class HengduResumeTest {
     }
 
     @Test
-    fun `a filtered latest chapter defers to native next unread selection`() {
+    fun `a chapter hidden by display filters can still be resumed`() {
+        val completed = Chapter.create().copy(id = 2, lastPageRead = 4, read = true)
+        val unread = Chapter.create().copy(id = 3)
+        val history = listOf(
+            History.create().copy(chapterId = completed.id, readAt = Instant.fromEpochMilliseconds(1000)),
+        )
+
+        listOf(unread, completed).getChapterToResume(history, sortDescending = true, inferLegacyProgress = false) {
+            listOf(unread)
+        } shouldBe completed
+    }
+
+    @Test
+    fun `resumes the most recent available chapter before falling back to unread`() {
         val earlier = Chapter.create().copy(id = 1, lastPageRead = 2)
         val completed = Chapter.create().copy(id = 2, lastPageRead = 9, read = true)
         val unstarted = Chapter.create().copy(id = 3)
@@ -61,6 +74,8 @@ class HengduResumeTest {
         listOf(completed, earlier, unstarted)
             .getChapterToResume(latest, sortDescending = true, inferLegacyProgress = false) shouldBe completed
         listOf(earlier, unstarted)
+            .getChapterToResume(latest, sortDescending = true, inferLegacyProgress = false) shouldBe earlier
+        listOf(unstarted)
             .getChapterToResume(latest, sortDescending = true, inferLegacyProgress = false) shouldBe unstarted
         listOf(completed).getChapterToResume(emptyList(), sortDescending = false, inferLegacyProgress = false) shouldBe
             null

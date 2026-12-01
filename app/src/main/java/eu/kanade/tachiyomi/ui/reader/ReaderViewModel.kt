@@ -304,12 +304,6 @@ class ReaderViewModel(
             .distinctUntilChanged()
             .filterNotNull()
             .onEach { currentChapter ->
-                if (chapterPageIndex >= 0) {
-                    // Restore from SavedState
-                    currentChapter.requestedPage = chapterPageIndex
-                } else if (!currentChapter.chapter.read) {
-                    currentChapter.requestedPage = currentChapter.chapter.lastPageRead
-                }
                 chapterId = currentChapter.chapter.id
             }
             .launchIn(viewModelScope)
@@ -364,7 +358,10 @@ class ReaderViewModel(
                 )
 
                 chapterList = loadChapterList()
-                loadChapter(loader!!, chapterList.first { chapterId == it.chapter.id })
+                val initialChapter = chapterList.first { chapterId == it.chapter.id }
+                val startingPage = chapterPageIndex.takeIf { it >= 0 }
+                    ?: initialChapter.chapter.lastPageRead.takeUnless { initialChapter.chapter.read }
+                loadChapter(loader!!, initialChapter, startingPage)
             } catch (e: Throwable) {
                 if (e is CancellationException) {
                     throw e
@@ -381,8 +378,10 @@ class ReaderViewModel(
     private suspend fun loadChapter(
         loader: ChapterLoader,
         chapter: ReaderChapter,
+        startingPage: Int? = null,
     ): ViewerChapters {
         loader.loadChapter(chapter)
+        startingPage?.let { chapter.requestedPage = it }
 
         val chapterPos = chapterList.indexOf(chapter)
         val newChapters = ViewerChapters(

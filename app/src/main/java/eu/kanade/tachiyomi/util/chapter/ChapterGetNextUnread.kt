@@ -6,6 +6,7 @@ import eu.kanade.tachiyomi.ui.manga.ChapterList
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.history.model.History
 import tachiyomi.domain.manga.model.Manga
+import tachiyomi.source.local.isLocal
 
 internal fun List<Chapter>.getChapterToResume(
     manga: Manga,
@@ -13,32 +14,46 @@ internal fun List<Chapter>.getChapterToResume(
     downloadManager: DownloadManager,
     history: List<History>,
     inferLegacyProgress: Boolean,
-): Chapter? = applyFilters(manga, downloadedOnly, downloadManager)
-    .getChapterToResume(history, manga.sortDescending(), inferLegacyProgress)
+): Chapter? {
+    val available = if (downloadedOnly && !manga.isLocal()) {
+        filter { downloadManager.isChapterDownloaded(it.name, it.scanlator, it.url, manga.title, manga.source) }
+    } else {
+        this
+    }
+    return available.getChapterToResume(history, manga.sortDescending(), inferLegacyProgress) {
+        applyFilters(manga, downloadedOnly, downloadManager)
+    }
+}
 
 internal fun List<ChapterList.Item>.getChapterToResume(
     manga: Manga,
     downloadedOnly: Boolean,
     history: List<History>,
     inferLegacyProgress: Boolean,
-): Chapter? = applyFilters(manga, downloadedOnly)
-    .map { it.chapter }
-    .toList()
-    .getChapterToResume(history, manga.sortDescending(), inferLegacyProgress)
+): Chapter? {
+    val available = if (downloadedOnly && !manga.isLocal()) filter { it.isDownloaded } else this
+    return available.map { it.chapter }.getChapterToResume(history, manga.sortDescending(), inferLegacyProgress) {
+        applyFilters(manga, downloadedOnly).map { it.chapter }.toList()
+    }
+}
 
 internal fun List<Chapter>.getChapterToResume(
     history: List<History>,
     sortDescending: Boolean,
     inferLegacyProgress: Boolean,
+    unreadCandidates: () -> List<Chapter> = { this },
 ): Chapter? {
-    val latest = history.asSequence()
-        .filter { it.readAt != null }
-        .maxWithOrNull(compareBy(History::readAt).thenBy(History::id))
-    if (latest != null) {
-        find { it.id == latest.chapterId }?.let { return it }
+    val recordedHistory = history.filter { it.readAt != null }
+    if (recordedHistory.isNotEmpty()) {
+        val chaptersById = associateBy(Chapter::id)
+        recordedHistory.asSequence()
+            .filter { it.chapterId in chaptersById }
+            .maxWithOrNull(compareBy(History::readAt).thenBy(History::id))
+            ?.let { return chaptersById.getValue(it.chapterId) }
     } else if (inferLegacyProgress) {
         // Some imported snapshots have a page position but no history.
         singleOrNull { it.lastPageRead > 0 && !it.read }?.let { return it }
     }
-    return if (sortDescending) findLast { !it.read } else find { !it.read }
+    val chapters = unreadCandidates()
+    return if (sortDescending) chapters.findLast { !it.read } else chapters.find { !it.read }
 }
