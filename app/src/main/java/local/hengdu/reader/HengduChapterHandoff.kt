@@ -107,6 +107,7 @@ object HengduChapterHandoff {
             check(!previous.isFinishing && !previous.isDestroyed) { "閱讀已結束" }
             // CLEAR_TOP would destroy the previous reader before the new one can draw.
             intent.removeFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            intent.addFlags(Intent.FLAG_ACTIVITY_FORWARD_RESULT)
             intent.putExtra("hengdu_handoff_token", token)
             previous.startActivity(intent)
         } else {

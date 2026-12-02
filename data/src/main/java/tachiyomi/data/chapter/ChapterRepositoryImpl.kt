@@ -12,6 +12,7 @@ import kotlinx.serialization.json.JsonObject
 import tachiyomi.core.common.util.lang.toLong
 import tachiyomi.data.Database
 import tachiyomi.data.subscribeToList
+import tachiyomi.data.subscribeToOneOrNull
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.chapter.model.ChapterRemoteUpdate
 import tachiyomi.domain.chapter.model.ChapterSummary
@@ -150,6 +151,12 @@ class ChapterRepositoryImpl(
         return database.chapterQueries
             .getChapterById(id, ::mapChapter)
             .awaitAsOneOrNull()
+    }
+
+    override fun getChapterByIdAsFlow(id: Long): Flow<Chapter?> {
+        return database.chapterQueries
+            .getChapterById(id, ::mapChapter)
+            .subscribeToOneOrNull()
     }
 
     override suspend fun getChapterByMangaIdAsFlow(mangaId: Long, applyScanlatorFilter: Boolean): Flow<List<Chapter>> {

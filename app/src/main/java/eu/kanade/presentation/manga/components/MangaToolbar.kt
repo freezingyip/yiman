@@ -17,9 +17,11 @@ import eu.kanade.presentation.components.AppBarTitle
 import eu.kanade.presentation.components.DownloadDropdownMenu
 import eu.kanade.presentation.manga.DownloadAction
 import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.ArrowUpward
 import mihon.icons.materialsymbols.rounded.Download
 import mihon.icons.materialsymbols.rounded.FilterList
 import mihon.icons.materialsymbols.rounded.FlipToBack
+import mihon.icons.materialsymbols.rounded.Schedule
 import mihon.icons.materialsymbols.rounded.SelectAll
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
@@ -31,6 +33,8 @@ fun MangaToolbar(
     hasFilters: Boolean,
     navigateUp: () -> Unit,
     onClickFilter: () -> Unit,
+    onClickJumpToLastRead: () -> Unit,
+    onClickBackToTop: () -> Unit,
     onClickShare: (() -> Unit)?,
     onClickDownload: ((DownloadAction) -> Unit)?,
     onClickEditCategory: (() -> Unit)?,
@@ -102,6 +106,20 @@ fun MangaToolbar(
                             ),
                         )
                     }
+                    add(
+                        AppBar.Action(
+                            title = stringResource(MR.strings.jump_to_last_read_chapter),
+                            icon = MaterialSymbols.Rounded.Schedule,
+                            onClick = onClickJumpToLastRead,
+                        ),
+                    )
+                    add(
+                        AppBar.Action(
+                            title = stringResource(MR.strings.action_back_to_top),
+                            icon = MaterialSymbols.Rounded.ArrowUpward,
+                            onClick = onClickBackToTop,
+                        ),
+                    )
                     add(
                         AppBar.Action(
                             title = stringResource(MR.strings.action_filter),

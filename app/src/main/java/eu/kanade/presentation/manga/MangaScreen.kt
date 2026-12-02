@@ -2,6 +2,7 @@ package eu.kanade.presentation.manga
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -18,21 +19,25 @@ import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SmallExtendedFloatingActionButton
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.animateFloatingActionButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -61,6 +66,7 @@ import eu.kanade.tachiyomi.source.getNameForMangaInfo
 import eu.kanade.tachiyomi.ui.manga.ChapterList
 import eu.kanade.tachiyomi.ui.manga.MangaViewModel
 import eu.kanade.tachiyomi.util.system.copyToClipboard
+import kotlinx.coroutines.launch
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.roundedfilled.PlayArrow
 import tachiyomi.domain.chapter.model.Chapter
@@ -100,6 +106,8 @@ fun MangaScreen(
     onFilterButtonClicked: () -> Unit,
     onRefresh: () -> Unit,
     onContinueReading: () -> Unit,
+    onJumpToLastReadChapter: () -> Unit,
+    onBackToTop: () -> Unit,
     onSearch: (query: String, global: Boolean) -> Unit,
 
     // For cover dialog
@@ -154,6 +162,8 @@ fun MangaScreen(
             onFilterClicked = onFilterButtonClicked,
             onRefresh = onRefresh,
             onContinueReading = onContinueReading,
+            onJumpToLastReadChapter = onJumpToLastReadChapter,
+            onBackToTop = onBackToTop,
             onSearch = onSearch,
             onCoverClicked = onCoverClicked,
             onShareClicked = onShareClicked,
@@ -191,6 +201,8 @@ fun MangaScreen(
             onFilterButtonClicked = onFilterButtonClicked,
             onRefresh = onRefresh,
             onContinueReading = onContinueReading,
+            onJumpToLastReadChapter = onJumpToLastReadChapter,
+            onBackToTop = onBackToTop,
             onSearch = onSearch,
             onCoverClicked = onCoverClicked,
             onShareClicked = onShareClicked,
@@ -234,6 +246,8 @@ private fun MangaScreenSmallImpl(
     onFilterClicked: () -> Unit,
     onRefresh: () -> Unit,
     onContinueReading: () -> Unit,
+    onJumpToLastReadChapter: () -> Unit,
+    onBackToTop: () -> Unit,
     onSearch: (query: String, global: Boolean) -> Unit,
 
     // For cover dialog
@@ -262,6 +276,7 @@ private fun MangaScreenSmallImpl(
     onInvertSelection: () -> Unit,
 ) {
     val chapterListState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
 
     val (chapters, listItem, isAnySelected) = remember(state) {
         Triple(
@@ -297,6 +312,11 @@ private fun MangaScreenSmallImpl(
                 navigateUp = navigateUp,
                 onClickFilter = onFilterClicked,
                 onClickShare = onShareClicked,
+                onClickJumpToLastRead = onJumpToLastReadChapter,
+                onClickBackToTop = {
+                    onBackToTop()
+                    scope.launch { chapterListState.scrollToItem(0) }
+                },
                 onClickDownload = onDownloadActionClicked,
                 onClickEditCategory = onEditCategoryClicked,
                 onClickRefresh = onRefresh,
@@ -343,6 +363,12 @@ private fun MangaScreenSmallImpl(
         },
     ) { contentPadding ->
         val topPadding = contentPadding.calculateTopPadding()
+        ScrollToReadingChapter(
+            state = state,
+            listState = chapterListState,
+            itemsBeforeChapters = 4,
+            scrollOffset = with(LocalDensity.current) { -topPadding.roundToPx() },
+        )
 
         PullRefresh(
             refreshing = state.isRefreshingData,
@@ -429,6 +455,7 @@ private fun MangaScreenSmallImpl(
                     sharedChapterItems(
                         manga = state.manga,
                         chapters = listItem,
+                        highlightedChapterId = state.chapterJump?.chapterId,
                         isAnyChapterSelected = state.selectedChapters.isNotEmpty(),
                         chapterSwipeStartAction = chapterSwipeStartAction,
                         chapterSwipeEndAction = chapterSwipeEndAction,
@@ -467,6 +494,8 @@ fun MangaScreenLargeImpl(
     onFilterButtonClicked: () -> Unit,
     onRefresh: () -> Unit,
     onContinueReading: () -> Unit,
+    onJumpToLastReadChapter: () -> Unit,
+    onBackToTop: () -> Unit,
     onSearch: (query: String, global: Boolean) -> Unit,
 
     // For cover dialog
@@ -509,6 +538,8 @@ fun MangaScreenLargeImpl(
     var topBarHeight by remember { mutableIntStateOf(0) }
 
     val chapterListState = rememberLazyListState()
+    val infoScrollState = rememberScrollState()
+    val scope = rememberCoroutineScope()
 
     BackHandler(enabled = isAnySelected) {
         onAllChapterSelected(false)
@@ -523,6 +554,14 @@ fun MangaScreenLargeImpl(
                 navigateUp = navigateUp,
                 onClickFilter = onFilterButtonClicked,
                 onClickShare = onShareClicked,
+                onClickJumpToLastRead = onJumpToLastReadChapter,
+                onClickBackToTop = {
+                    onBackToTop()
+                    scope.launch {
+                        chapterListState.scrollToItem(0)
+                        infoScrollState.scrollTo(0)
+                    }
+                },
                 onClickDownload = onDownloadActionClicked,
                 onClickEditCategory = onEditCategoryClicked,
                 onClickRefresh = onRefresh,
@@ -573,6 +612,7 @@ fun MangaScreenLargeImpl(
             )
         },
     ) { contentPadding ->
+        ScrollToReadingChapter(state, chapterListState, itemsBeforeChapters = 1)
         PullRefresh(
             refreshing = state.isRefreshingData,
             onRefresh = onRefresh,
@@ -591,7 +631,7 @@ fun MangaScreenLargeImpl(
                 startContent = {
                     Column(
                         modifier = Modifier
-                            .verticalScroll(rememberScrollState())
+                            .verticalScroll(infoScrollState)
                             .padding(bottom = contentPadding.calculateBottomPadding()),
                     ) {
                         MangaInfoBox(
@@ -655,6 +695,7 @@ fun MangaScreenLargeImpl(
                             sharedChapterItems(
                                 manga = state.manga,
                                 chapters = listItem,
+                                highlightedChapterId = state.chapterJump?.chapterId,
                                 isAnyChapterSelected = state.selectedChapters.isNotEmpty(),
                                 chapterSwipeStartAction = chapterSwipeStartAction,
                                 chapterSwipeEndAction = chapterSwipeEndAction,
@@ -669,6 +710,20 @@ fun MangaScreenLargeImpl(
                 },
             )
         }
+    }
+}
+
+@Composable
+private fun ScrollToReadingChapter(
+    state: MangaViewModel.State.Success,
+    listState: LazyListState,
+    itemsBeforeChapters: Int,
+    scrollOffset: Int = 0,
+) {
+    val jump = state.chapterJump ?: return
+    LaunchedEffect(jump) {
+        val index = state.chapterListItems.indexOfFirst { it is ChapterList.Item && it.id == jump.chapterId }
+        if (index >= 0) listState.scrollToItem(itemsBeforeChapters + index, scrollOffset)
     }
 }
 
@@ -717,6 +772,7 @@ private fun SharedMangaBottomActionMenu(
 private fun LazyListScope.sharedChapterItems(
     manga: Manga,
     chapters: List<ChapterList>,
+    highlightedChapterId: Long?,
     isAnyChapterSelected: Boolean,
     chapterSwipeStartAction: LibraryPreferences.ChapterSwipeAction,
     chapterSwipeEndAction: LibraryPreferences.ChapterSwipeAction,
@@ -744,6 +800,11 @@ private fun LazyListScope.sharedChapterItems(
             }
             is ChapterList.Item -> {
                 MangaChapterListItem(
+                    modifier = if (item.id == highlightedChapterId) {
+                        Modifier.background(MaterialTheme.colorScheme.secondaryContainer)
+                    } else {
+                        Modifier
+                    },
                     title = if (manga.displayMode == Manga.CHAPTER_DISPLAY_NUMBER) {
                         stringResource(
                             MR.strings.display_mode_chapter,

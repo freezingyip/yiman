@@ -11,6 +11,8 @@ class GetChapter(
     private val chapterRepository: ChapterRepository,
 ) {
 
+    fun subscribe(id: Long) = chapterRepository.getChapterByIdAsFlow(id)
+
     suspend fun await(id: Long): Chapter? {
         return try {
             chapterRepository.getChapterById(id)

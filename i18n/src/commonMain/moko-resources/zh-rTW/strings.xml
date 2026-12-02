@@ -56,6 +56,10 @@
     <string name="action_retry">重試</string>
     <string name="action_remove">移除</string>
     <string name="action_resume">繼續</string>
+    <string name="jump_to_last_read_chapter">跳到上次閱讀章節</string>
+    <string name="action_back_to_top">回到頂端</string>
+    <string name="last_read_chapter_not_found">這部作品還沒有閱讀位置</string>
+    <string name="last_read_chapter_not_downloaded">上次閱讀的章節尚未下載</string>
     <string name="action_open_in_browser">在瀏覽器中開啟</string>
     <string name="action_open_in_web_view">在 WebView 中開啟</string>
     <string name="action_display_mode">檢視模式</string>

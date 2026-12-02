@@ -86,6 +86,7 @@ import eu.kanade.tachiyomi.ui.main.MainActivity
 import eu.kanade.tachiyomi.ui.reader.ReaderViewModel.SetAsCoverResult.AddToLibraryFirst
 import eu.kanade.tachiyomi.ui.reader.ReaderViewModel.SetAsCoverResult.Error
 import eu.kanade.tachiyomi.ui.reader.ReaderViewModel.SetAsCoverResult.Success
+import eu.kanade.tachiyomi.ui.reader.model.InsertPage
 import eu.kanade.tachiyomi.ui.reader.model.ReaderChapter
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
 import eu.kanade.tachiyomi.ui.reader.model.ViewerChapters
@@ -127,6 +128,8 @@ class ReaderActivity : BaseActivity() {
     private val graph: AppGraph by lazy { metroGraph() }
 
     companion object {
+        const val RESULT_CHAPTER_ID = "reader_result_chapter_id"
+
         fun newIntent(context: Context, mangaId: Long?, chapterId: Long?): Intent {
             return Intent(context, ReaderActivity::class.java).apply {
                 putExtra("manga", mangaId)
@@ -145,6 +148,7 @@ class ReaderActivity : BaseActivity() {
         viewModelFactory { initializer { ReaderSettingsViewModel(viewModel, readerPreferences, preferences) } }
     }
     private var assistUrl: String? = null
+    private var visibleChapterId: Long? = null
 
     private var menuToggleToast: Toast? = null
     private var readingModeToast: Toast? = null
@@ -451,6 +455,10 @@ class ReaderActivity : BaseActivity() {
      * delegated to the presenter.
      */
     override fun finish() {
+        val chapterId = visibleChapterId ?: viewModel.state.value.currentChapter?.chapter?.id
+        if (chapterId != null) {
+            setResult(RESULT_OK, Intent().putExtra(RESULT_CHAPTER_ID, chapterId))
+        }
         viewModel.onActivityFinish()
         super.finish()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
@@ -851,6 +859,7 @@ class ReaderActivity : BaseActivity() {
      * bottom menu and delegates the change to the presenter.
      */
     fun onPageSelected(page: ReaderPage) {
+        if (page !is InsertPage) visibleChapterId = page.chapter.chapter.id
         viewModel.onPageSelected(page)
         if (!viewModel.isIncognitoMode()) {
             local.hengdu.reader.HengduProgress.record(this, page)

@@ -8,6 +8,10 @@ import tachiyomi.domain.history.model.History
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.source.local.isLocal
 
+internal fun Sequence<History>.lastReadChapterId(): Long? = filter { it.readAt != null }
+    .maxWithOrNull(compareBy(History::readAt).thenBy(History::id))
+    ?.chapterId
+
 internal fun List<Chapter>.getChapterToResume(
     manga: Manga,
     downloadedOnly: Boolean,
@@ -48,8 +52,8 @@ internal fun List<Chapter>.getChapterToResume(
         val chaptersById = associateBy(Chapter::id)
         recordedHistory.asSequence()
             .filter { it.chapterId in chaptersById }
-            .maxWithOrNull(compareBy(History::readAt).thenBy(History::id))
-            ?.let { return chaptersById.getValue(it.chapterId) }
+            .lastReadChapterId()
+            ?.let { return chaptersById.getValue(it) }
     } else if (inferLegacyProgress) {
         // Some imported snapshots have a page position but no history.
         singleOrNull { it.lastPageRead > 0 && !it.read }?.let { return it }

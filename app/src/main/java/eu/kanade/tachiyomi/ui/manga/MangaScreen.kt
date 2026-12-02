@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.ui.manga
 
+import android.app.Activity
 import android.content.Context
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -84,6 +85,15 @@ class MangaScreen(
             }
 
         val state by viewModel.state.collectAsStateWithLifecycle()
+        val resumeReader = rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.StartActivityForResult(),
+        ) { result ->
+            if (result.resultCode == Activity.RESULT_OK) {
+                result.data?.getLongExtra(ReaderActivity.RESULT_CHAPTER_ID, -1L)
+                    ?.takeIf { it > 0 }
+                    ?.let(viewModel::jumpToReadingChapter)
+            }
+        }
 
         if (state is MangaViewModel.State.Loading) {
             LoadingScreen()
@@ -152,8 +162,15 @@ class MangaScreen(
             onFilterButtonClicked = viewModel::showSettingsDialog,
             onRefresh = viewModel::fetchAllFromSource,
             onContinueReading = {
-                scope.launch { continueReading(context, viewModel.getChapterToResume()) }
+                scope.launch {
+                    val chapter = viewModel.getChapterToResume() ?: return@launch
+                    val intent = ReaderActivity.newIntent(context, chapter.mangaId, chapter.id)
+                    intent.putExtra("page_index", chapter.lastPageRead.coerceAtLeast(0))
+                    resumeReader.launch(intent)
+                }
             },
+            onJumpToLastReadChapter = { viewModel.jumpToReadingChapter() },
+            onBackToTop = viewModel::clearChapterJump,
             onSearch = { query, global -> scope.launch { performSearch(navigator, query, global) } },
             onCoverClicked = viewModel::showCoverDialog,
             onShareClicked = { shareManga(context, viewModel.manga, viewModel.source) }.takeIf { isHttpSource },
@@ -305,13 +322,6 @@ class MangaScreen(
                 onConfirm = viewModel::setExcludedScanlators,
             )
         }
-    }
-
-    private fun continueReading(context: Context, unreadChapter: Chapter?) {
-        if (unreadChapter == null) return
-        val intent = ReaderActivity.newIntent(context, unreadChapter.mangaId, unreadChapter.id)
-        intent.putExtra("page_index", unreadChapter.lastPageRead.coerceAtLeast(0))
-        context.startActivity(intent)
     }
 
     private fun openChapter(context: Context, chapter: Chapter) {
