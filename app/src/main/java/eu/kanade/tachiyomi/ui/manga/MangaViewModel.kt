@@ -339,7 +339,7 @@ class MangaViewModel(
             it.isAnySelected
             it.selectedChapters
             it.hasUnreadChapters
-            it.hasReadChapters
+            it.hasReadingProgress
             it.missingChapterCount
         }
         .flowOn(Dispatchers.IO)
@@ -1268,8 +1268,8 @@ class MangaViewModel(
                 filteredChapters.fastAny { !it.chapter.read }
             }
 
-            val hasReadChapters by lazy {
-                chapters.fastAny { it.chapter.read || (hasImportedProgress && it.chapter.lastPageRead > 0) }
+            val hasReadingProgress by lazy {
+                chapters.fastAny { it.chapter.read || it.chapter.lastPageRead > 0 }
             }
 
             private val suppressMissingChapters by lazy {

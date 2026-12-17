@@ -73,7 +73,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import local.hengdu.reader.sync.ReadingSync
 import logcat.LogPriority
+import mihon.app.di.appGraph
 import mihon.core.metro.AppCoroutineScope
 import mihon.data.cache.ChapterCache
 import tachiyomi.core.common.preference.toggle
@@ -418,7 +420,7 @@ class ReaderViewModel(
         viewModelScope.launch(Dispatchers.IO) {
             logcat { "Loading ${chapter.chapter.url}" }
 
-            updateHistory()
+            updateHistory(onTransition = true)
             restartReadTimer()
 
             try {
@@ -684,15 +686,35 @@ class ReaderViewModel(
      * Writes the progress of [readerChapter] on the app scope, so it's saved even when the reader is closing.
      */
     private fun writeChapterProgress(readerChapter: ReaderChapter, onComplete: Boolean) {
+        val sync = ReadingSync.get(context)
+        val selectedChapter = readerChapter.chapter
+        val readAt = Clock.System.now().takeIf { sync.isEnabled }
         // Immediate and through the mutex, which is fair, so the writes land in the order they were made
         appScope.launch(Dispatchers.Main.immediate) {
             progressWrites.withLock {
                 if (onComplete) updateChapterProgressOnComplete(readerChapter)
 
+                if (readAt != null) {
+                    try {
+                        context.appGraph.syncLibrary.recordPosition(
+                            chapterId = selectedChapter.id,
+                            onComplete = onComplete,
+                            page = selectedChapter.lastPageRead,
+                            readAt = readAt,
+                        )
+                        sync.requestSync()
+                        return@withLock
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        logcat(LogPriority.ERROR, e) { "Failed to save the reading sync position" }
+                    }
+                }
+
                 val chapter = readerChapter.chapter
                 updateChapter.await(
                     ChapterUpdate(chapter.id) {
-                        read = chapter.read
+                        read = if (readAt == null) chapter.read else true.takeIf { onComplete }
                         lastPageRead = chapter.lastPageRead
                     },
                 )
@@ -740,17 +762,43 @@ class ReaderViewModel(
     /**
      * Saves the chapter last read history if incognito mode isn't on.
      */
-    private suspend fun updateHistory() {
+    private suspend fun updateHistory(onTransition: Boolean = false) {
         saveChapterProgress()
         getCurrentChapter()?.let { readerChapter ->
             if (incognitoMode) return@let
 
             val chapterId = readerChapter.chapter.id
             val endTime = Clock.System.now()
-            val sessionReadDuration = chapterReadStartTime?.let { (endTime - it).inWholeMilliseconds } ?: 0
+            val readStart = chapterReadStartTime
+            val sessionReadDuration = readStart?.let { (endTime - it).inWholeMilliseconds } ?: 0
             chapterReadStartTime = null
 
-            upsertHistory.await(HistoryUpdate(chapterId, endTime, sessionReadDuration))
+            val history = HistoryUpdate(chapterId, endTime, sessionReadDuration)
+            val sync = ReadingSync.get(context)
+            if (sync.isEnabled) {
+                progressWrites.withLock {
+                    if (onTransition) {
+                        // Flushing the outgoing chapter must not supersede the newly visible chapter.
+                        try {
+                            context.appGraph.syncLibrary.recordReadingDuration(
+                                chapterId,
+                                readStart ?: endTime,
+                                sessionReadDuration,
+                            )
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            logcat(LogPriority.ERROR, e) { "Failed to save reading duration during sync" }
+                            upsertHistory.await(history)
+                        }
+                    } else {
+                        upsertHistory.await(history)
+                    }
+                }
+                sync.requestSync()
+            } else {
+                upsertHistory.await(history)
+            }
         }
     }
 

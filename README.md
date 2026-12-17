@@ -23,6 +23,10 @@
 
 支援 Android 8.0（API 26）及以上版本。來源的可用性取決於各來源網站。
 
+## 閱讀同步
+
+在兩台 Android 裝置開啟「其他 → 資料與儲存空間 → 閱讀同步」，一台顯示 QR Code，另一台掃描。配對後，兩台連上同一個 Wi-Fi 並開啟一漫，就會自動同步書櫃、分類、已讀狀態、書籤和閱讀進度。下載的漫畫圖片存於各裝置。
+
 ## Android 8.0 的 WebView
 
 一漫使用系統的 WebView 來顯示 App 內的網站與驗證頁。Android 8.0／8.1 裝置若遇到驗證頁空白或打不開，可先在系統的「開發人員選項 → WebView 實作」確認目前使用的是 Android System WebView 還是 Chrome，並在 Google Play 更新該元件至裝置支援的版本。若元件已停用，請先在系統的應用程式設定重新啟用，再重開一漫試一次。[Android 官方說明](https://developer.android.com/about/versions/nougat/android-7.0#webview)

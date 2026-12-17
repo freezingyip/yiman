@@ -206,6 +206,8 @@ baselineProfile {
 dependencies {
     baselineProfile(projects.baselineProfile)
 
+    implementation("com.journeyapps:zxing-android-embedded:4.3.0")
+
     implementation(projects.i18n)
     implementation(projects.icons.customMaterialSymbols)
     implementation(projects.icons.materialSymbols)

@@ -1,0 +1,84 @@
+import kotlin.time.Instant;
+
+CREATE TABLE reading_sync_state(
+    id INTEGER NOT NULL PRIMARY KEY CHECK (id = 0),
+    value TEXT NOT NULL
+);
+
+getSyncState:
+SELECT value FROM reading_sync_state WHERE id = 0;
+
+saveSyncState:
+INSERT INTO reading_sync_state(id, value)
+VALUES (0, :value)
+ON CONFLICT(id) DO UPDATE SET value = excluded.value;
+
+getSyncManga:
+SELECT M.source_id, M.remote_url, M.remote_title, M.remote_cover, M.user_favorite_at
+FROM manga M
+WHERE M.user_favorite_at IS NOT NULL OR EXISTS (
+    SELECT 1
+    FROM chapter C
+    LEFT JOIN history H ON C.id = H.chapter_id
+    WHERE C.manga_id = M.id
+        AND (C.user_read OR C.user_bookmark OR C.user_last_page_read != 0 OR H.read_at IS NOT NULL)
+);
+
+getSyncChapters:
+SELECT M.source_id, M.remote_url AS manga_url, C.remote_url AS chapter_url,
+    C.remote_name, C.remote_chapter_number, C.remote_scanlator, C.remote_order,
+    C.user_read, C.user_bookmark, C.user_last_page_read, H.read_at
+FROM chapter C
+JOIN manga M ON C.manga_id = M.id
+LEFT JOIN history H ON C.id = H.chapter_id
+WHERE C.user_read OR C.user_bookmark OR C.user_last_page_read != 0 OR H.read_at IS NOT NULL;
+
+getSyncCategoryNames:
+SELECT name FROM category WHERE id > 0;
+
+getSyncCategoryMembers:
+SELECT M.source_id, M.remote_url, C.name
+FROM manga_category MC
+JOIN manga M ON M.id = MC.manga_id
+JOIN category C ON C.id = MC.category_id
+WHERE C.id > 0 AND M.user_favorite_at IS NOT NULL;
+
+getSyncCategoryId:
+SELECT id FROM category WHERE name = :name AND id > 0 ORDER BY id LIMIT 1;
+
+getSyncMangaId:
+SELECT id FROM manga WHERE source_id = :sourceId AND remote_url = :mangaUrl;
+
+getSyncChapterId:
+SELECT id FROM chapter WHERE manga_id = :mangaId AND remote_url = :chapterUrl;
+
+deleteSyncCategory:
+DELETE FROM category WHERE name = :name AND id > 0;
+
+deleteSyncCategoryMember:
+DELETE FROM manga_category WHERE manga_id = :mangaId AND category_id = :categoryId;
+
+setSyncFavorite:
+UPDATE manga
+SET user_favorite_at = :favoriteAt
+WHERE id = :mangaId AND user_favorite_at IS NOT :favoriteAt;
+
+setSyncHistory:
+INSERT INTO history(manga_id, chapter_id, read_at, read_duration)
+SELECT manga_id, id, :readAt, 0
+FROM chapter
+WHERE id = :chapterId
+ON CONFLICT(chapter_id) DO UPDATE SET read_at = excluded.read_at
+WHERE history.read_at IS NOT excluded.read_at;
+
+clearSyncHistory:
+UPDATE history SET read_at = NULL WHERE chapter_id = :chapterId AND read_at IS NOT NULL;
+
+addSyncReadDuration:
+INSERT INTO history(manga_id, chapter_id, read_at, read_duration)
+SELECT manga_id, id, :readAt, :duration
+FROM chapter
+WHERE id = :chapterId
+ON CONFLICT(chapter_id) DO UPDATE SET
+    read_at = coalesce(history.read_at, excluded.read_at),
+    read_duration = history.read_duration + excluded.read_duration;

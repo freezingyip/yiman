@@ -41,12 +41,14 @@ import eu.kanade.tachiyomi.ui.webview.WebViewActivity
 import eu.kanade.tachiyomi.util.CrashLogUtil
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.protobuf.ProtoBuf
+import local.hengdu.reader.sync.ReadingSync
 import mihon.core.metro.IsDebugBuild
 import mihon.data.cache.ChapterCache
 import mihon.domain.database.repository.DatabaseRepository
 import mihon.domain.extension.interactor.GetExtensionStoreCountAsFlow
 import mihon.domain.extension.repository.ExtensionStoreRepository
 import nl.adaptivity.xmlutil.serialization.XML
+import tachiyomi.data.sync.SyncLibrary
 import tachiyomi.domain.backup.service.BackupPreferences
 import tachiyomi.domain.category.interactor.GetCategories
 import tachiyomi.domain.category.interactor.ResetCategoryFlags
@@ -104,6 +106,8 @@ interface AppGraph : ViewModelGraph {
     val downloadManager: DownloadManager
     val databaseRepository: DatabaseRepository
     val historyRepository: HistoryRepository
+    val readingSync: ReadingSync
+    val syncLibrary: SyncLibrary
 
     val updateChecker: AppUpdateChecker
 

@@ -348,7 +348,7 @@ private fun MangaScreenSmallImpl(
                 text = {
                     Text(
                         text = stringResource(
-                            if (state.hasReadChapters) MR.strings.action_resume else MR.strings.action_start,
+                            if (state.hasReadingProgress) MR.strings.action_resume else MR.strings.action_start,
                         ),
                     )
                 },
@@ -598,7 +598,7 @@ fun MangaScreenLargeImpl(
                 text = {
                     Text(
                         text = stringResource(
-                            if (state.hasReadChapters) MR.strings.action_resume else MR.strings.action_start,
+                            if (state.hasReadingProgress) MR.strings.action_resume else MR.strings.action_start,
                         ),
                     )
                 },
