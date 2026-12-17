@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.ui.library
 
+import android.net.Uri
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.util.fastAny
 import androidx.compose.ui.util.fastFilter
@@ -29,12 +30,15 @@ import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.util.chapter.getChapterToResume
 import eu.kanade.tachiyomi.util.removeCovers
 import eu.kanade.tachiyomi.util.system.workManager
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -52,6 +56,7 @@ import local.hengdu.reader.HengduLibraryMigration
 import mihon.core.common.utils.mutate
 import mihon.core.metro.AppCoroutineScope
 import mihon.domain.library.model.search.QueryNode
+import mihon.domain.manga.interactor.ImportLocalArchive
 import mihon.feature.library.matches
 import tachiyomi.core.common.preference.CheckboxState
 import tachiyomi.core.common.preference.TriState
@@ -90,6 +95,7 @@ class LibraryViewModel(
     @AppCoroutineScope private val appScope: CoroutineScope,
     private val context: android.content.Context,
     private val getLibraryManga: GetLibraryManga,
+    private val importLocalArchive: ImportLocalArchive,
     private val getCategories: GetCategories,
     private val getTracksPerManga: GetTracksPerManga,
     private val getNextChapters: GetNextChapters,
@@ -745,6 +751,40 @@ class LibraryViewModel(
                 list.removeAll(toRemove)
                 list.addAll(toAdd)
             }
+        }
+    }
+
+    sealed interface ArchiveImport {
+        data object Loading : ArchiveImport
+        data class Ready(val chapter: Chapter) : ArchiveImport
+        data class Failed(val reason: String?) : ArchiveImport
+    }
+
+    private val archiveImportState = MutableStateFlow<ArchiveImport?>(null)
+    val archiveImport = archiveImportState.asStateFlow()
+    private var archiveImportJob: Job? = null
+
+    fun openLocalComic(uri: Uri) {
+        if (archiveImportState.value != null) return
+        archiveImportState.value = ArchiveImport.Loading
+        archiveImportJob = viewModelScope.launch {
+            try {
+                archiveImportState.value = ArchiveImport.Ready(importLocalArchive(uri))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                archiveImportState.value = ArchiveImport.Failed(e.localizedMessage)
+            } finally {
+                archiveImportState.compareAndSet(ArchiveImport.Loading, null)
+            }
+        }
+    }
+
+    fun dismissArchiveImport() {
+        if (archiveImportState.value == ArchiveImport.Loading) {
+            archiveImportJob?.cancel()
+        } else {
+            archiveImportState.value = null
         }
     }
 

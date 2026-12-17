@@ -48,6 +48,7 @@ import tachiyomi.source.local.image.LocalCoverManager
 import tachiyomi.source.local.io.Archive
 import tachiyomi.source.local.io.Format
 import tachiyomi.source.local.io.LocalSourceFileSystem
+import tachiyomi.source.local.io.getImagePages
 import tachiyomi.source.local.metadata.fillMetadata
 import java.io.InputStream
 import java.nio.charset.StandardCharsets
@@ -377,13 +378,9 @@ class LocalSource(
                 }
                 is Format.Archive -> {
                     format.file.archiveReader(context).use { reader ->
-                        val entry = reader.useEntries { entries ->
-                            entries
-                                .sortedWith { f1, f2 -> f1.name.compareToCaseInsensitiveNaturalOrder(f2.name) }
-                                .find { it.isFile && ImageUtil.isImage(it.name) { reader.getInputStream(it.name)!! } }
+                        reader.getImagePages().firstOrNull()?.let { name ->
+                            coverManager.update(manga, reader.getInputStream(name)!!)
                         }
-
-                        entry?.let { coverManager.update(manga, reader.getInputStream(it.name)!!) }
                     }
                 }
                 is Format.Epub -> {

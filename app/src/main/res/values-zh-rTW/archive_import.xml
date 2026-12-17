@@ -1,0 +1,6 @@
+<resources>
+    <string name="archive_import_format">請選擇 ZIP、CBZ、RAR、CBR、7Z、CB7、TAR 或 CBT 漫畫檔案。</string>
+    <string name="archive_import_storage">無法寫入本機漫畫資料夾。請在「資料與儲存空間」檢查儲存位置。</string>
+    <string name="archive_import_read">無法讀取這本漫畫。請確認壓縮檔完整，並可在無需密碼的情況下開啟。</string>
+    <string name="archive_import_no_images">壓縮檔內找不到可閱讀的漫畫圖片。</string>
+</resources>

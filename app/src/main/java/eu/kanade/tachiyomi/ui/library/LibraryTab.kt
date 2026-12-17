@@ -51,6 +51,7 @@ import mihon.app.di.appGraph
 import mihon.feature.migration.config.MigrationConfigScreen
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.Help
+import mihon.icons.materialsymbols.rounded.Folder
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.domain.category.model.Category
 import tachiyomi.domain.library.model.LibraryManga
@@ -93,6 +94,7 @@ data object LibraryTab : Tab {
         val settingsViewModel = metroViewModel<LibrarySettingsViewModel>()
         val state by viewModel.state.collectAsStateWithLifecycle()
 
+        val openLocalComic = rememberOpenLocalComic(viewModel)
         val snackbarHostState = remember { SnackbarHostState() }
         val isRefreshing by remember(context) { LibraryUpdateWorker.observeRunning(context.workManager) }
             .collectAsStateWithLifecycle(initialValue = false)
@@ -127,6 +129,7 @@ data object LibraryTab : Tab {
                     onClickRefresh = { onClickRefresh(state.activeCategory) },
                     onClickGlobalUpdate = { onClickRefresh(null) },
                     onClickRecentUpdates = { tabNavigator.current = eu.kanade.tachiyomi.ui.updates.UpdatesTab },
+                    onClickOpenLocalComic = openLocalComic,
                     onClickOpenRandomManga = {
                         scope.launch {
                             val randomItem = viewModel.getRandomLibraryItemForCurrentCategory()
@@ -173,6 +176,11 @@ data object LibraryTab : Tab {
                         stringRes = MR.strings.information_empty_library,
                         modifier = Modifier.padding(contentPadding),
                         actions = listOf(
+                            EmptyScreenAction(
+                                stringRes = MR.strings.open_local_comic,
+                                icon = MaterialSymbols.Rounded.Folder,
+                                onClick = openLocalComic,
+                            ),
                             EmptyScreenAction(
                                 stringRes = MR.strings.getting_started_guide,
                                 icon = MaterialSymbols.AutoMirroredRounded.Help,

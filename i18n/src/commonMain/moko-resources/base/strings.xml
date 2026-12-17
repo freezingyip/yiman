@@ -782,6 +782,9 @@
     <string name="has_results">Has results</string>
     <string name="local_source_help_guide">Local source guide</string>
     <string name="chapter_not_found">Chapter not found</string>
+    <string name="open_local_comic">Open local comic</string>
+    <string name="importing_local_comic">Importing comic…</string>
+    <string name="open_local_comic_error">Couldn’t open this comic</string>
     <string name="local_invalid_format">Invalid chapter format</string>
     <string name="local_filter_order_by">Order by</string>
     <string name="date">Date</string>
