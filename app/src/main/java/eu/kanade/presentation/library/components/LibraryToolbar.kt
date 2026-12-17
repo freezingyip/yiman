@@ -36,7 +36,7 @@ fun LibraryToolbar(
     onClickRefresh: () -> Unit,
     onClickGlobalUpdate: () -> Unit,
     onClickRecentUpdates: () -> Unit,
-    onClickOpenLocalComic: () -> Unit,
+    onClickOpenLocalComic: (Boolean) -> Unit,
     onClickOpenRandomManga: () -> Unit,
     searchQuery: String?,
     onSearchQueryChange: (String?) -> Unit,
@@ -73,7 +73,7 @@ private fun LibraryRegularToolbar(
     onClickRefresh: () -> Unit,
     onClickGlobalUpdate: () -> Unit,
     onClickRecentUpdates: () -> Unit,
-    onClickOpenLocalComic: () -> Unit,
+    onClickOpenLocalComic: (Boolean) -> Unit,
     onClickOpenRandomManga: () -> Unit,
     scrollBehavior: TopAppBarScrollBehavior?,
 ) {
@@ -110,7 +110,11 @@ private fun LibraryRegularToolbar(
                     ),
                     AppBar.OverflowAction(
                         title = stringResource(MR.strings.open_local_comic),
-                        onClick = onClickOpenLocalComic,
+                        onClick = { onClickOpenLocalComic(false) },
+                    ),
+                    AppBar.OverflowAction(
+                        title = stringResource(MR.strings.open_comic_folder),
+                        onClick = { onClickOpenLocalComic(true) },
                     ),
                     AppBar.OverflowAction(
                         title = stringResource(MR.strings.action_update_library),

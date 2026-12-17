@@ -18,10 +18,13 @@ import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 
 @Composable
-internal fun rememberOpenLocalComic(viewModel: LibraryViewModel): () -> Unit {
+internal fun rememberOpenLocalComic(viewModel: LibraryViewModel): (Boolean) -> Unit {
     val context = LocalContext.current
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) viewModel.openLocalComic(uri)
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { files ->
+        if (files.isNotEmpty()) viewModel.openLocalComic(files)
+    }
+    val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { folder ->
+        if (folder != null) viewModel.openLocalComic(listOf(folder), isFolder = true)
     }
 
     val state by viewModel.archiveImport.collectAsStateWithLifecycle()
@@ -57,10 +60,14 @@ internal fun rememberOpenLocalComic(viewModel: LibraryViewModel): () -> Unit {
         null -> Unit
     }
 
-    return {
+    return { isFolder ->
         try {
-            // Some document providers label CBR and CBZ as application/octet-stream or omit the MIME type.
-            picker.launch(arrayOf("*/*"))
+            if (isFolder) {
+                folderPicker.launch(null)
+            } else {
+                // Some providers omit the MIME type for comic archives.
+                picker.launch(arrayOf("*/*"))
+            }
         } catch (_: ActivityNotFoundException) {
             context.toast(MR.strings.file_picker_error)
         }

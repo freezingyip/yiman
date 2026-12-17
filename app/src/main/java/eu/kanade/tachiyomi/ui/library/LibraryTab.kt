@@ -179,7 +179,7 @@ data object LibraryTab : Tab {
                             EmptyScreenAction(
                                 stringRes = MR.strings.open_local_comic,
                                 icon = MaterialSymbols.Rounded.Folder,
-                                onClick = openLocalComic,
+                                onClick = { openLocalComic(false) },
                             ),
                             EmptyScreenAction(
                                 stringRes = MR.strings.getting_started_guide,

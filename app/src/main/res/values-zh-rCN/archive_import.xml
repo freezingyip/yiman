@@ -3,4 +3,5 @@
     <string name="archive_import_storage">无法写入本地漫画文件夹。请在“数据与存储”中检查存储位置。</string>
     <string name="archive_import_read">无法读取这本漫画。请确认压缩包完整，并且无需密码即可打开。</string>
     <string name="archive_import_no_images">压缩包内找不到可阅读的漫画图片。</string>
+    <string name="archive_import_duplicate">请选择文件名不同的分卷。</string>
 </resources>

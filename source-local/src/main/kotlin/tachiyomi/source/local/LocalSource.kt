@@ -49,6 +49,7 @@ import tachiyomi.source.local.io.Archive
 import tachiyomi.source.local.io.Format
 import tachiyomi.source.local.io.LocalSourceFileSystem
 import tachiyomi.source.local.io.getImagePages
+import tachiyomi.source.local.io.localVolume
 import tachiyomi.source.local.metadata.fillMetadata
 import java.io.InputStream
 import java.nio.charset.StandardCharsets
@@ -328,6 +329,15 @@ class LocalSource(
             .sortedWith { c1, c2 ->
                 c2.name.compareToCaseInsensitiveNaturalOrder(c1.name)
             }
+            .toMutableList()
+
+        val volumes = chapters.map { localVolume(it.url.substringAfter('/').substringBeforeLast('.')) }
+        if (volumes.all { it != null } && volumes.distinctBy { it?.number }.size == chapters.size) {
+            chapters.forEachIndexed { index, chapter ->
+                chapter.chapter_number = requireNotNull(volumes[index]).number.toFloat()
+            }
+            chapters.sortByDescending { it.chapter_number }
+        }
 
         // Copy the cover from the first chapter found if not available
         if (manga.thumbnail_url.isNullOrBlank()) {

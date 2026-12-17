@@ -764,12 +764,12 @@ class LibraryViewModel(
     val archiveImport = archiveImportState.asStateFlow()
     private var archiveImportJob: Job? = null
 
-    fun openLocalComic(uri: Uri) {
+    fun openLocalComic(files: List<Uri>, isFolder: Boolean = false) {
         if (archiveImportState.value != null) return
         archiveImportState.value = ArchiveImport.Loading
         archiveImportJob = viewModelScope.launch {
             try {
-                archiveImportState.value = ArchiveImport.Ready(importLocalArchive(uri))
+                archiveImportState.value = ArchiveImport.Ready(importLocalArchive(files, isFolder))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

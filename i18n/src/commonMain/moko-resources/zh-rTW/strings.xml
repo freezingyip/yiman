@@ -510,6 +510,7 @@
     <string name="restrictions">限制：%s</string>
     <string name="local_filter_order_by">排序</string>
     <string name="open_local_comic">開啟本機漫畫</string>
+    <string name="open_comic_folder">匯入整個資料夾為多卷漫畫</string>
     <string name="importing_local_comic">正在匯入漫畫…</string>
     <string name="open_local_comic_error">無法開啟這本漫畫</string>
     <string name="local_invalid_format">無效的章節格式</string>

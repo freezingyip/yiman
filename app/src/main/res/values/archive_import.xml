@@ -3,4 +3,5 @@
     <string name="archive_import_storage">Cannot write to the local comics folder. Check the storage location in Data and storage.</string>
     <string name="archive_import_read">Cannot read this comic. Check that the archive is complete and opens without a password.</string>
     <string name="archive_import_no_images">No readable comic pages were found in this archive.</string>
+    <string name="archive_import_duplicate">Choose volumes with different filenames.</string>
 </resources>
