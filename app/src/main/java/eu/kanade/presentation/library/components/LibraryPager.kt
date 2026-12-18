@@ -66,11 +66,12 @@ fun LibraryPager(
         }
 
         val displayMode by getDisplayMode(page)
-        val columns = fixedGridColumns ?: if (displayMode != LibraryDisplayMode.List) {
+        val columns = if (displayMode != LibraryDisplayMode.List) {
             val configuration = LocalConfiguration.current
             val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
 
-            remember(isLandscape) { getColumnsForOrientation(isLandscape) }.value
+            val preference = remember(isLandscape) { getColumnsForOrientation(isLandscape) }
+            resolveLibraryColumns(preference.value, fixedGridColumns)
         } else {
             0
         }
@@ -157,3 +158,6 @@ private fun LibraryPagerEmptyScreen(
         )
     }
 }
+
+internal fun resolveLibraryColumns(preferred: Int, automatic: Int?): Int =
+    preferred.takeIf { it in 1..10 } ?: automatic ?: 0

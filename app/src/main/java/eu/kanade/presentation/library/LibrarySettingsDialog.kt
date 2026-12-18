@@ -253,15 +253,7 @@ private fun ColumnScope.DisplayPage(
         }
     }
 
-    if (displayMode != LibraryDisplayMode.List && fixedGridColumns != null) {
-        Text(
-            text = "${stringResource(
-                MR.strings.pref_library_columns,
-            )} · $fixedGridColumns (${stringResource(MR.strings.label_auto)})",
-            modifier = Modifier.padding(horizontal = TabbedDialogPaddings.Horizontal),
-            style = MaterialTheme.typography.bodyMedium,
-        )
-    } else if (displayMode != LibraryDisplayMode.List) {
+    if (displayMode != LibraryDisplayMode.List) {
         val configuration = LocalConfiguration.current
         val columnPreference = remember(configuration.orientation) {
             if (configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) {
@@ -278,6 +270,8 @@ private fun ColumnScope.DisplayPage(
             label = stringResource(MR.strings.pref_library_columns),
             valueString = if (columns > 0) {
                 columns.toString()
+            } else if (fixedGridColumns != null) {
+                "${stringResource(MR.strings.label_auto)} · $fixedGridColumns"
             } else {
                 stringResource(MR.strings.label_auto)
             },
