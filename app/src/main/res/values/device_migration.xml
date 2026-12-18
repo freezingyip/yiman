@@ -1,0 +1,26 @@
+<resources>
+    <string name="move_title">Device migration</string>
+    <string name="move_intro">Connect both devices to the same Wi-Fi and keep this screen open. Your old device keeps its data. This is a one-time transfer.</string>
+    <string name="move_old">Old device · Choose what to send</string>
+    <string name="move_new">New device</string>
+    <string name="move_send">Send data</string>
+    <string name="move_receive">Receive data · Scan QR code</string>
+    <string name="move_library">Library, categories, history, progress and bookmarks</string>
+    <string name="move_settings">App settings (excluding private settings)</string>
+    <string name="move_downloads">Downloaded chapters</string>
+    <string name="move_local">Local comics, including linked files</string>
+    <string name="move_scan">Scan the migration code on the old device</string>
+    <string name="move_qr">Scan with your new device within 5 minutes. Keep this code private.</string>
+    <string name="move_preparing">Preparing transfer…</string>
+    <string name="move_confirm">Only accept data from your own device. Library records will merge. Selected app settings may replace your current settings. Existing files are kept.</string>
+    <string name="move_accept">Start migration</string>
+    <string name="move_size">Files: %1$d · %2$s total</string>
+    <string name="move_progress">Transferring file %1$d of %2$d</string>
+    <string name="move_restoring">Verifying and applying data…</string>
+    <string name="move_done">Migration complete. Your old device still has its data.</string>
+    <string name="move_partial">Migration finished with %1$d file conflicts and %2$d restore errors. Existing files were kept.</string>
+    <string name="move_retry">If interrupted, select the same data and scan a new code to resume. Keep original files accessible.</string>
+    <string name="move_failed">Migration interrupted. Check the QR code, Wi-Fi, storage space and file access, then retry.</string>
+    <string name="move_wifi">Connect to Wi-Fi with an IPv4 address first.</string>
+    <string name="move_empty">No files to transfer in this selection.</string>
+</resources>

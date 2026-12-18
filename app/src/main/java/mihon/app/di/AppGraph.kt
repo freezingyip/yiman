@@ -41,6 +41,7 @@ import eu.kanade.tachiyomi.ui.webview.WebViewActivity
 import eu.kanade.tachiyomi.util.CrashLogUtil
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.protobuf.ProtoBuf
+import local.hengdu.reader.sync.DeviceMigration
 import local.hengdu.reader.sync.ReadingSync
 import mihon.core.metro.IsDebugBuild
 import mihon.data.cache.ChapterCache
@@ -106,6 +107,7 @@ interface AppGraph : ViewModelGraph {
     val downloadManager: DownloadManager
     val databaseRepository: DatabaseRepository
     val historyRepository: HistoryRepository
+    val deviceMigration: DeviceMigration
     val readingSync: ReadingSync
     val syncLibrary: SyncLibrary
 

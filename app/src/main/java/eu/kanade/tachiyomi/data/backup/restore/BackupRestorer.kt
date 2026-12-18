@@ -60,6 +60,8 @@ class BackupRestorer(
         fun create(notifier: BackupNotifier, isSync: Boolean): BackupRestorer
     }
 
+    val errorCount: Int get() = errors.size
+
     private var restoreAmount = 0
     private val restoreProgress = AtomicInt(0)
     private val errors = CopyOnWriteArrayList<Pair<Date, String>>()

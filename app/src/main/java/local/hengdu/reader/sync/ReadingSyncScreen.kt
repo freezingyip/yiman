@@ -193,7 +193,7 @@ object ReadingSyncScreen : Screen {
         }
     }
 
-    private fun pairingImage(code: String): Bitmap {
+    internal fun pairingImage(code: String): Bitmap {
         val size = 768
         val matrix = QRCodeWriter().encode(code, BarcodeFormat.QR_CODE, size, size)
         val pixels = IntArray(size * size) { offset ->

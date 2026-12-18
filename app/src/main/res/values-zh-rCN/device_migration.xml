@@ -1,0 +1,26 @@
+<resources>
+    <string name="move_title">设备迁移</string>
+    <string name="move_intro">两台设备请连接同一个 Wi-Fi，并保持此页开启。本次迁移只传送一次，旧设备会保留所有数据。</string>
+    <string name="move_old">旧设备 · 选择要传送的数据</string>
+    <string name="move_new">新设备</string>
+    <string name="move_send">发送数据</string>
+    <string name="move_receive">接收数据 · 扫描二维码</string>
+    <string name="move_library">书架、分类、历史、进度与书签</string>
+    <string name="move_settings">应用设置（不含私密设置）</string>
+    <string name="move_downloads">已下载的章节</string>
+    <string name="move_local">本地漫画（包括已关联的原文件）</string>
+    <string name="move_scan">扫描旧设备的迁移码</string>
+    <string name="move_qr">请在 5 分钟内用新设备扫描，勿向他人展示此码。</string>
+    <string name="move_preparing">正在准备迁移…</string>
+    <string name="move_confirm">请只接收自己设备的数据。书架记录会合并，选中的应用设置可能覆盖当前设置。已有的文件会保留。</string>
+    <string name="move_accept">开始迁移</string>
+    <string name="move_size">共 %1$d 个文件 · %2$s</string>
+    <string name="move_progress">正在传送第 %1$d / %2$d 个文件</string>
+    <string name="move_restoring">正在核对并应用数据…</string>
+    <string name="move_done">迁移完成。旧设备的数据已保留。</string>
+    <string name="move_partial">迁移结束。%1$d 个同名文件有冲突，已保留新设备原文件。另有 %2$d 项还原错误。</string>
+    <string name="move_retry">中断后，重新选择同一批数据并扫描新码即可续传。请保持原文件可读取。</string>
+    <string name="move_failed">迁移中断。请检查迁移码、Wi-Fi、存储空间及文件权限后重试。</string>
+    <string name="move_wifi">请先连接支持 IPv4 的 Wi-Fi。</string>
+    <string name="move_empty">所选项目没有可传送的文件。</string>
+</resources>

@@ -4,6 +4,7 @@ import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.IOException
 import java.net.Socket
+import java.nio.ByteBuffer
 import java.security.GeneralSecurityException
 import java.security.MessageDigest
 import java.security.SecureRandom
@@ -31,6 +32,37 @@ internal class LanSyncWire(secret: ByteArray, deviceId: String) {
         currentPayload: () -> ByteArray,
         knownDigest: (String) -> ByteArray?,
     ): Received? {
+        val (peerId, records) = authenticate(socket, initiated)
+        val known = knownDigest(peerId) ?: NO_DIGEST
+        val snapshot = snapshot(currentPayload())
+        val remoteOffer: ByteArray
+        if (initiated) {
+            records.write(snapshot.digest + known, CLIENT, OFFER)
+            remoteOffer = records.read(SERVER, OFFER, OFFER_SIZE)
+        } else {
+            remoteOffer = records.read(CLIENT, OFFER, OFFER_SIZE)
+            records.write(snapshot.digest + known, SERVER, OFFER)
+        }
+        if (remoteOffer.size != OFFER_SIZE) throw IOException("Invalid Wi-Fi sync offer")
+
+        val remoteDigest = remoteOffer.copyOfRange(0, DIGEST_SIZE)
+        val remoteKnown = remoteOffer.copyOfRange(DIGEST_SIZE, OFFER_SIZE)
+        val sends = snapshot.payload.isNotEmpty() && !MessageDigest.isEqual(remoteKnown, snapshot.digest)
+        val receives = !MessageDigest.isEqual(remoteDigest, NO_DIGEST) && !MessageDigest.isEqual(remoteDigest, known)
+        val payload = if (initiated) {
+            if (sends) records.write(snapshot.payload, CLIENT, SNAPSHOT)
+            if (receives) records.read(SERVER, SNAPSHOT, MAX_PAYLOAD_SIZE) else null
+        } else {
+            val received = if (receives) records.read(CLIENT, SNAPSHOT, MAX_PAYLOAD_SIZE) else null
+            if (sends) records.write(snapshot.payload, SERVER, SNAPSHOT)
+            received
+        }
+        if (payload == null) return null
+        verify(digest(payload), remoteDigest)
+        return Received(peerId, remoteDigest, payload)
+    }
+
+    private fun authenticate(socket: Socket, initiated: Boolean): Pair<String, Records> {
         val input = DataInputStream(socket.getInputStream().buffered())
         val output = DataOutputStream(socket.getOutputStream().buffered())
         val nonce = randomBytes(CHALLENGE_SIZE)
@@ -63,34 +95,28 @@ internal class LanSyncWire(secret: ByteArray, deviceId: String) {
         if (MessageDigest.isEqual(remoteTag, deviceTag)) throw IOException("Cannot sync with this device")
 
         val peerId = nameEncoder.encodeToString(remoteTag)
-        val known = knownDigest(peerId) ?: NO_DIGEST
-        val snapshot = snapshot(currentPayload())
-        val records = Records(input, output, transcript)
-        val remoteOffer: ByteArray
-        if (initiated) {
-            records.write(snapshot.digest + known, CLIENT, OFFER)
-            remoteOffer = records.read(SERVER, OFFER, OFFER_SIZE)
-        } else {
-            remoteOffer = records.read(CLIENT, OFFER, OFFER_SIZE)
-            records.write(snapshot.digest + known, SERVER, OFFER)
-        }
-        if (remoteOffer.size != OFFER_SIZE) throw IOException("Invalid Wi-Fi sync offer")
+        return peerId to Records(input, output, transcript)
+    }
 
-        val remoteDigest = remoteOffer.copyOfRange(0, DIGEST_SIZE)
-        val remoteKnown = remoteOffer.copyOfRange(DIGEST_SIZE, OFFER_SIZE)
-        val sends = snapshot.payload.isNotEmpty() && !MessageDigest.isEqual(remoteKnown, snapshot.digest)
-        val receives = !MessageDigest.isEqual(remoteDigest, NO_DIGEST) && !MessageDigest.isEqual(remoteDigest, known)
-        val payload = if (initiated) {
-            if (sends) records.write(snapshot.payload, CLIENT, SNAPSHOT)
-            if (receives) records.read(SERVER, SNAPSHOT, MAX_PAYLOAD_SIZE) else null
-        } else {
-            val received = if (receives) records.read(CLIENT, SNAPSHOT, MAX_PAYLOAD_SIZE) else null
-            if (sends) records.write(snapshot.payload, SERVER, SNAPSHOT)
-            received
+    fun transfer(socket: Socket, receiver: Boolean): Transfer {
+        val records = authenticate(socket, receiver).second
+        val local = if (receiver) CLIENT else SERVER
+        val peer = if (receiver) SERVER else CLIENT
+        var sent = 0L
+        var received = 0L
+        return object : Transfer {
+            override fun send(bytes: ByteArray) {
+                require(bytes.size <= MAX_BLOCK)
+                records.write(bytes, local, MIGRATION, sent++)
+            }
+
+            override fun receive(): ByteArray = records.read(peer, MIGRATION, MAX_BLOCK, received++)
         }
-        if (payload == null) return null
-        verify(digest(payload), remoteDigest)
-        return Received(peerId, remoteDigest, payload)
+    }
+
+    interface Transfer {
+        fun send(bytes: ByteArray)
+        fun receive(): ByteArray
     }
 
     private fun snapshot(bytes: ByteArray): Snapshot {
@@ -117,29 +143,36 @@ internal class LanSyncWire(secret: ByteArray, deviceId: String) {
         private val output: DataOutputStream,
         private val transcript: ByteArray,
     ) {
-        fun write(bytes: ByteArray, role: Byte, type: Byte) {
+        fun write(bytes: ByteArray, role: Byte, type: Byte, sequence: Long? = null) {
             val nonce = randomBytes(CIPHER_NONCE_SIZE)
-            val encrypted = cipher(Cipher.ENCRYPT_MODE, nonce, role, type).doFinal(bytes)
+            val encrypted = cipher(Cipher.ENCRYPT_MODE, nonce, role, type, sequence).doFinal(bytes)
             output.writeInt(encrypted.size)
             output.write(nonce)
             output.write(encrypted)
             output.flush()
         }
 
-        fun read(role: Byte, type: Byte, limit: Int): ByteArray {
+        fun read(role: Byte, type: Byte, limit: Int, sequence: Long? = null): ByteArray {
             val encryptedSize = input.readInt()
             if (encryptedSize !in CIPHER_TAG_SIZE..(limit + CIPHER_TAG_SIZE)) {
                 throw IOException("Invalid Wi-Fi sync frame length")
             }
             val nonce = input.readBytesExactly(CIPHER_NONCE_SIZE)
-            return cipher(Cipher.DECRYPT_MODE, nonce, role, type).doFinal(input.readBytesExactly(encryptedSize))
+            return cipher(
+                Cipher.DECRYPT_MODE,
+                nonce,
+                role,
+                type,
+                sequence,
+            ).doFinal(input.readBytesExactly(encryptedSize))
         }
 
-        private fun cipher(mode: Int, nonce: ByteArray, role: Byte, type: Byte): Cipher =
+        private fun cipher(mode: Int, nonce: ByteArray, role: Byte, type: Byte, sequence: Long?): Cipher =
             Cipher.getInstance("AES/GCM/NoPadding").apply {
                 init(mode, recordKey, GCMParameterSpec(CIPHER_TAG_SIZE * Byte.SIZE_BITS, nonce))
                 updateAAD(transcript)
                 updateAAD(byteArrayOf(role, type))
+                if (sequence != null) updateAAD(ByteBuffer.allocate(Long.SIZE_BYTES).putLong(sequence).array())
             }
     }
 
@@ -159,6 +192,8 @@ internal class LanSyncWire(secret: ByteArray, deviceId: String) {
         private const val SERVER: Byte = 1
         private const val CLIENT: Byte = 2
         private const val OFFER: Byte = 1
+        const val MAX_BLOCK = 256 * 1024
+        private const val MIGRATION: Byte = 3
         private const val SNAPSHOT: Byte = 2
         private val NO_DIGEST = ByteArray(DIGEST_SIZE)
 

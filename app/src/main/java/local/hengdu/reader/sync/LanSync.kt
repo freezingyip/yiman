@@ -32,6 +32,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.io.DataInputStream
 import java.io.File
 import java.io.IOException
+import java.net.Inet4Address
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.ServerSocket
@@ -201,7 +202,7 @@ class LanSync(context: Context) {
         }
     }
 
-    private fun wifiLinks() = callbackFlow {
+    internal fun wifiLinks() = callbackFlow {
         val manager = app.getSystemService(ConnectivityManager::class.java)
         if (manager == null) {
             trySend(null)
@@ -212,7 +213,8 @@ class LanSync(context: Context) {
         val callback = object : ConnectivityManager.NetworkCallback() {
             override fun onLinkPropertiesChanged(network: Network, properties: LinkProperties) {
                 val routes = properties.routes.filter { !it.isDefaultRoute && it.gateway?.isAnyLocalAddress != false }
-                links[network] = WifiLink(network, routes)
+                val address = properties.linkAddresses.map { it.address }.filterIsInstance<Inet4Address>().firstOrNull()
+                links[network] = WifiLink(network, routes, address)
                 trySend(links.values.firstOrNull())
             }
 
@@ -253,7 +255,7 @@ class LanSync(context: Context) {
         pairedState.value = true
     }
 
-    private data class WifiLink(val network: Network, val directRoutes: List<RouteInfo>) {
+    internal data class WifiLink(val network: Network, val directRoutes: List<RouteInfo>, val address: Inet4Address?) {
         fun includes(address: InetAddress): Boolean =
             !address.isMulticastAddress && !address.isLoopbackAddress && !address.isAnyLocalAddress &&
                 directRoutes.any { it.matches(address) }

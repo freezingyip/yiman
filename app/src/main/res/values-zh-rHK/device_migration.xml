@@ -1,0 +1,26 @@
+<resources>
+    <string name="move_title">裝置遷移</string>
+    <string name="move_intro">兩台裝置請連上同一個 Wi-Fi，並保持此頁開啟。這次遷移只傳送一次，舊裝置會保留所有資料。</string>
+    <string name="move_old">舊裝置 · 選擇要傳送的資料</string>
+    <string name="move_new">新裝置</string>
+    <string name="move_send">傳送資料</string>
+    <string name="move_receive">接收資料 · 掃描 QR Code</string>
+    <string name="move_library">書櫃、分類、歷史、進度與書籤</string>
+    <string name="move_settings">App 設定（不含私人設定）</string>
+    <string name="move_downloads">已下載的章節</string>
+    <string name="move_local">本機漫畫（包括已連結的原檔）</string>
+    <string name="move_scan">掃描舊裝置的遷移碼</string>
+    <string name="move_qr">請在 5 分鐘內用新裝置掃描，勿向他人展示此碼。</string>
+    <string name="move_preparing">正在準備遷移…</string>
+    <string name="move_confirm">請只接收自己裝置的資料。書櫃記錄會合併，選取的 App 設定可能覆蓋目前設定。已有的檔案會保留。</string>
+    <string name="move_accept">開始遷移</string>
+    <string name="move_size">共 %1$d 個檔案 · %2$s</string>
+    <string name="move_progress">正在傳送第 %1$d / %2$d 個檔案</string>
+    <string name="move_restoring">正在核對並套用資料…</string>
+    <string name="move_done">遷移完成。舊裝置的資料已保留。</string>
+    <string name="move_partial">遷移結束。%1$d 個同名檔案有衝突，已保留新機原檔。另有 %2$d 項還原錯誤。</string>
+    <string name="move_retry">中斷後，重新選取同一批資料並掃描新碼即可續傳。請保持原檔可讀取。</string>
+    <string name="move_failed">遷移中斷。請檢查遷移碼、Wi-Fi、儲存空間及檔案權限後重試。</string>
+    <string name="move_wifi">請先連上支援 IPv4 的 Wi-Fi。</string>
+    <string name="move_empty">所選項目沒有可傳送的檔案。</string>
+</resources>

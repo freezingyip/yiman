@@ -57,6 +57,7 @@ import eu.kanade.tachiyomi.util.system.workManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import local.hengdu.reader.sync.DeviceMigrationScreen
 import local.hengdu.reader.sync.ReadingSyncScreen
 import logcat.LogPriority
 import mihon.app.di.appGraph
@@ -107,6 +108,10 @@ object SettingsDataScreen : SearchableSettings {
             Preference.PreferenceItem.TextPreference(
                 title = stringResource(MR.strings.reading_sync_title),
                 onClick = { navigator.push(ReadingSyncScreen) },
+            ),
+            Preference.PreferenceItem.TextPreference(
+                title = context.getString(eu.kanade.tachiyomi.R.string.move_title),
+                onClick = { navigator.push(DeviceMigrationScreen) },
             ),
             getBackupAndRestoreGroup(backupPreferences = backupPreferences),
             getDataGroup(),
