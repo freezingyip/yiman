@@ -481,7 +481,7 @@ class LibraryViewModel(
                     sourceName = source.name.lowercase(),
                     sourceLanguage = source.lang,
                     badges = LibraryItem.Badges(
-                        hasUnseenUpdate = manga.id.toString() in mangaWithUnseenUpdates && manga.unreadCount > 0,
+                        hasUnseenUpdate = manga.hasUnseenUpdate(mangaWithUnseenUpdates),
                         downloadCount = if (preferences.downloadBadge) {
                             downloadCount
                         } else {

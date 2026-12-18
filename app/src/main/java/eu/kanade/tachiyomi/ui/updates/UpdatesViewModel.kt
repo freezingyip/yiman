@@ -453,10 +453,6 @@ class UpdatesViewModel(
         this.dialog.update { dialog }
     }
 
-    fun resetNewUpdatesCount() {
-        libraryPreferences.newUpdatesCount.set(0)
-    }
-
     private fun getUpdatesItemPreferenceFlow(): Flow<ItemPreferences> {
         return combine(
             updatesPreferences.filterDownloaded.changes(),

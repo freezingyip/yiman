@@ -18,6 +18,11 @@ data class LibraryManga(
     val unreadCount
         get() = totalChapters - readCount
 
+    val canContinueReading
+        get() = unreadCount > 0 || (totalChapters > 0 && lastRead != null)
+
+    fun hasUnseenUpdate(unseenIds: Set<String>) = unreadCount > 0 && id.toString() in unseenIds
+
     val hasBookmarks
         get() = bookmarkCount > 0
 

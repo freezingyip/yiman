@@ -213,11 +213,17 @@ object HomeScreen : Screen() {
                 is LibraryTab -> {
                     combine(
                         graph.libraryPreferences.newShowUpdatesCount.changes(),
-                        graph.libraryPreferences.newUpdatesCount.changes(),
-                    ) { show, count ->
-                        if (show) count else 0
-                    }
-                        .collectLatest { value = it }
+                        graph.libraryPreferences.mangaWithUnseenUpdates.changes(),
+                    ) { show, unseen -> if (show) unseen else emptySet() }
+                        .collectLatest { unseen ->
+                            if (unseen.isEmpty()) {
+                                value = 0
+                            } else {
+                                graph.getLibraryManga.subscribe().collect { books ->
+                                    value = books.count { it.hasUnseenUpdate(unseen) }
+                                }
+                            }
+                        }
                 }
 
                 is BrowseTab -> {

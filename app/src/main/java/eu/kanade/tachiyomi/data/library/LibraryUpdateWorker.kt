@@ -25,6 +25,7 @@ import eu.kanade.tachiyomi.data.notification.Notifications
 import eu.kanade.tachiyomi.source.model.SManga
 import eu.kanade.tachiyomi.source.model.UpdateStrategy
 import eu.kanade.tachiyomi.util.storage.getUriCompat
+import eu.kanade.tachiyomi.util.system.activeNetworkState
 import eu.kanade.tachiyomi.util.system.createFileInCacheDir
 import eu.kanade.tachiyomi.util.system.isConnectedToWifi
 import eu.kanade.tachiyomi.util.system.isRunning
@@ -51,7 +52,6 @@ import mihon.core.metro.metroGraph
 import mihon.domain.chapter.interactor.FilterChaptersForDownload
 import mihon.domain.source.interactor.UpdateMangaFromRemote
 import tachiyomi.core.common.i18n.stringResource
-import tachiyomi.core.common.preference.getAndSet
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.category.model.Category
 import tachiyomi.domain.chapter.model.Chapter
@@ -72,6 +72,7 @@ import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.source.model.SourceNotInstalledException
 import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.i18n.MR
+import tachiyomi.source.local.isLocal
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
@@ -125,16 +126,38 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
             }
         }
 
+        val remoteOnly = inputData.getBoolean(KEY_REMOTE_ONLY, false)
+        if (remoteOnly && (
+                context.workManager.isRunning(WORK_NAME_AUTO) ||
+                    context.workManager.isRunning(WORK_NAME_MANUAL)
+                )
+        ) {
+            return Result.retry()
+        }
+
         setForegroundSafely()
 
-        libraryPreferences.lastUpdatedTimestamp.set(Clock.System.now().toEpochMilliseconds())
-
         val categoryId = inputData.getLong(KEY_CATEGORY, -1L)
+        val offline = WORK_NAME_MANUAL in tags && !context.activeNetworkState().isConnected
         addMangaToQueue(categoryId)
+        val deferRemote = offline && mangaToUpdate.any { !it.manga.isLocal() }
+        mangaToUpdate = mangaToUpdate.filter { it.shouldRefresh(offline, remoteOnly) }
 
         return withContext(Dispatchers.IO) {
             try {
-                updateChapterList()
+                if (deferRemote) {
+                    // A network constraint on the manual job would also block subsequent offline pulls.
+                    val request = OneTimeWorkRequestBuilder<LibraryUpdateWorker>()
+                        .setInputData(workDataOf(KEY_CATEGORY to categoryId, KEY_REMOTE_ONLY to true))
+                        .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+                        .addTag(TAG)
+                        .build()
+                    context.workManager.enqueueUniqueWork("$TAG-remote-$categoryId", ExistingWorkPolicy.KEEP, request)
+                }
+                if (mangaToUpdate.isNotEmpty()) {
+                    libraryPreferences.lastUpdatedTimestamp.set(Clock.System.now().toEpochMilliseconds())
+                    updateChapterList()
+                }
                 Result.success()
             } catch (e: Exception) {
                 if (e is CancellationException) {
@@ -300,11 +323,6 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
                                                 hasDownloads.store(true)
                                             }
 
-                                            // Sources update concurrently, and getAndSet is a separate read and write
-                                            synchronized(libraryPreferences.newUpdatesCount) {
-                                                libraryPreferences.newUpdatesCount.getAndSet { it + newChapters.size }
-                                            }
-
                                             // Convert to the manga that contains new chapters
                                             newUpdates.add(manga to newChapters.toTypedArray())
                                         }
@@ -445,6 +463,7 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
          * Key for category to update.
          */
         private const val KEY_CATEGORY = "category"
+        private const val KEY_REMOTE_ONLY = "remote_only"
 
         fun setupTask(
             context: Context,
@@ -501,7 +520,6 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
         suspend fun startNow(
             workManager: WorkManager,
             category: Category? = null,
-            requireNetwork: Boolean = false,
         ): Boolean {
             if (workManager.isRunning(TAG)) {
                 // Already running either as a scheduled or manual job
@@ -512,16 +530,11 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
                 KEY_CATEGORY to category?.id,
             )
             val request = OneTimeWorkRequestBuilder<LibraryUpdateWorker>()
-                .apply {
-                    if (requireNetwork) {
-                        setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
-                    }
-                }
                 .addTag(TAG)
                 .addTag(WORK_NAME_MANUAL)
                 .setInputData(inputData)
                 .build()
-            workManager.enqueueUniqueWork(WORK_NAME_MANUAL, ExistingWorkPolicy.KEEP, request)
+            workManager.enqueueUniqueWork("$WORK_NAME_MANUAL-immediate", ExistingWorkPolicy.KEEP, request)
 
             return true
         }
@@ -550,3 +563,6 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
         }
     }
 }
+
+internal fun LibraryManga.shouldRefresh(offline: Boolean, remoteOnly: Boolean): Boolean =
+    if (manga.isLocal()) !remoteOnly else !offline

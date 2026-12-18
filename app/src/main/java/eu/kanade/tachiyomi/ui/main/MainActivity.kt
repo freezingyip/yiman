@@ -190,7 +190,7 @@ class MainActivity : BaseActivity() {
             val context = LocalContext.current
             LaunchedEffect(Unit) {
                 if (isLaunch && !isBenchmarkBuildType && !preferences.downloadedOnly.get()) {
-                    LibraryUpdateWorker.startNow(context.workManager, requireNetwork = true)
+                    LibraryUpdateWorker.startNow(context.workManager)
                 }
             }
 

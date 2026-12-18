@@ -4,7 +4,6 @@ import androidx.compose.animation.graphics.res.animatedVectorResource
 import androidx.compose.animation.graphics.res.rememberAnimatedVectorPainter
 import androidx.compose.animation.graphics.vector.AnimatedImageVector
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.LocalContext
@@ -122,13 +121,6 @@ data object UpdatesTab : Tab {
         LaunchedEffect(state.isLoading) {
             if (!state.isLoading) {
                 (context as? MainActivity)?.ready = true
-            }
-        }
-        DisposableEffect(Unit) {
-            viewModel.resetNewUpdatesCount()
-
-            onDispose {
-                viewModel.resetNewUpdatesCount()
             }
         }
     }
