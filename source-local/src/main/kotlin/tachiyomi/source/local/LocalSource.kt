@@ -47,10 +47,12 @@ import tachiyomi.source.local.filter.OrderBy
 import tachiyomi.source.local.image.LocalCoverManager
 import tachiyomi.source.local.io.Archive
 import tachiyomi.source.local.io.Format
+import tachiyomi.source.local.io.LinkedArchives
 import tachiyomi.source.local.io.LocalSourceFileSystem
 import tachiyomi.source.local.io.getImagePages
 import tachiyomi.source.local.io.localVolume
 import tachiyomi.source.local.metadata.fillMetadata
+import java.io.IOException
 import java.io.InputStream
 import java.nio.charset.StandardCharsets
 import kotlin.time.Duration.Companion.days
@@ -61,6 +63,7 @@ import tachiyomi.domain.source.model.Source as DomainSource
 class LocalSource(
     private val context: Context,
     private val fileSystem: LocalSourceFileSystem,
+    private val linkedArchives: LinkedArchives,
     private val coverManager: LocalCoverManager,
     private val json: Json,
     private val xml: XML,
@@ -158,7 +161,7 @@ class LocalSource(
         fetchChapters: Boolean,
     ): SMangaUpdate = supervisorScope {
         val asyncManga = if (fetchDetails) async { getMangaDetails(manga) } else null
-        val asyncChapters = if (fetchChapters) async { getChapterList(manga) } else null
+        val asyncChapters = if (fetchChapters) async { getChapterList(manga, chapters) } else null
         SMangaUpdate(asyncManga?.await() ?: manga, asyncChapters?.await() ?: chapters)
     }
 
@@ -212,7 +215,8 @@ class LocalSource(
 
                 // Copy ComicInfo.xml from chapter archive to top level if found
                 noXmlFile == null -> {
-                    val chapterArchives = mangaDirFiles.filter(Archive::isSupported)
+                    val chapterArchives = mangaDirFiles.filter(Archive::isSupported) +
+                        linkedArchives.entries(mangaDir).values
 
                     val copiedFile = copyComicInfoFileFromChapters(chapterArchives, mangaDir)
                     if (copiedFile != null) {
@@ -290,14 +294,26 @@ class LocalSource(
     }
 
     // Chapters
-    private suspend fun getChapterList(manga: SManga): List<SChapter> = withContext(Dispatchers.IO) {
-        val chapters = fileSystem.getFilesInMangaDirectory(manga.url)
-            // Only keep supported formats
+    private suspend fun getChapterList(manga: SManga, previous: List<SChapter>) = withContext(Dispatchers.IO) {
+        val directory = fileSystem.getMangaDirectory(manga.url)
+            ?: throw IOException(context.stringResource(MR.strings.chapter_not_found))
+        val files = directory.listFiles().orEmpty()
             .filterNot { it.name.orEmpty().startsWith('.') }
             .filter { it.isDirectory || Archive.isSupported(it) || it.extension.equals("epub", true) }
-            .map { chapterFile ->
+            .associateBy { it.name.orEmpty() }
+        val linked = linkedArchives.entries(directory, refresh = true)
+        val saved = previous.associateBy { it.url }
+        val chapters = (files + linked)
+            .mapNotNull { (filename, file) ->
+                val chapterUrl = "${manga.url}/$filename"
+                // Keep reading history when a removable drive is temporarily disconnected.
+                val chapterFile = if (filename in linked && !file.exists()) {
+                    files[filename] ?: return@mapNotNull saved[chapterUrl]
+                } else {
+                    file
+                }
                 SChapter.create().apply {
-                    url = "${manga.url}/${chapterFile.name}"
+                    url = chapterUrl
                     name = if (chapterFile.isDirectory) {
                         chapterFile.name
                     } else {
@@ -358,9 +374,9 @@ class LocalSource(
     fun getFormat(chapter: SChapter): Format {
         try {
             val (mangaDirName, chapterName) = chapter.url.split('/', limit = 2)
-            return fileSystem.getBaseDirectory()
-                ?.findFile(mangaDirName)
-                ?.findFile(chapterName)
+            val directory = fileSystem.getMangaDirectory(mangaDirName)
+                ?: throw IOException(context.stringResource(MR.strings.chapter_not_found))
+            return (linkedArchives.resolve(directory, chapterName) ?: directory.findFile(chapterName))
                 ?.let(Format.Companion::valueOf)
                 ?: throw Exception(context.stringResource(MR.strings.chapter_not_found))
         } catch (e: Format.UnknownFormatException) {

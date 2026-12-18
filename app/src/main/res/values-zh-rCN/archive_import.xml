@@ -4,4 +4,5 @@
     <string name="archive_import_read">无法读取这本漫画。请确认压缩包完整，并且无需密码即可打开。</string>
     <string name="archive_import_no_images">压缩包内找不到可阅读的漫画图片。</string>
     <string name="archive_import_duplicate">请选择文件名不同的分卷。</string>
+    <string name="archive_import_permission">无法保留读取权限，请通过系统文件选择器重新选择原文件或文件夹。</string>
 </resources>

@@ -4,4 +4,5 @@
     <string name="archive_import_read">Cannot read this comic. Check that the archive is complete and opens without a password.</string>
     <string name="archive_import_no_images">No readable comic pages were found in this archive.</string>
     <string name="archive_import_duplicate">Choose volumes with different filenames.</string>
+    <string name="archive_import_permission">Cannot keep read access. Select the original comic or folder again using the system file picker.</string>
 </resources>

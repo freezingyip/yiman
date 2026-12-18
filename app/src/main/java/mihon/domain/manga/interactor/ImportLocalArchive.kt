@@ -1,6 +1,7 @@
 package mihon.domain.manga.interactor
 
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
 import com.hippo.unifile.UniFile
@@ -20,9 +21,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import mihon.core.archive.archiveReader
 import mihon.domain.source.interactor.UpdateMangaFromRemote
-import tachiyomi.core.common.util.system.ImageUtil
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.chapter.repository.ChapterRepository
 import tachiyomi.domain.history.repository.HistoryRepository
@@ -30,20 +29,19 @@ import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.repository.MangaRepository
 import tachiyomi.source.local.LocalSource
 import tachiyomi.source.local.io.Archive
+import tachiyomi.source.local.io.LinkedArchives
 import tachiyomi.source.local.io.LocalSourceFileSystem
-import tachiyomi.source.local.io.getImagePages
 import tachiyomi.source.local.io.localVolume
 import java.io.IOException
 import java.io.InputStream
-import java.io.OutputStream
 import java.security.MessageDigest
-import java.util.UUID
 
 @Inject
 @SingleIn(AppScope::class)
 class ImportLocalArchive(
     private val context: Context,
     private val fileSystem: LocalSourceFileSystem,
+    private val linkedArchives: LinkedArchives,
     private val localSource: LocalSource,
     private val historyRepository: HistoryRepository,
     private val mangaRepository: MangaRepository,
@@ -66,8 +64,7 @@ class ImportLocalArchive(
                 null
             }
             val volumes = if (folder != null) {
-                folder.listFiles().orEmpty()
-                    .filter { it.isFile && !it.name.orEmpty().startsWith('.') && Archive.isSupported(it) }
+                linkedArchives.list(folder)
                     .map { volume(it.uri, it.name.orEmpty()) }
             } else {
                 files.distinct().map { volume(it, documentName(it)) }
@@ -87,16 +84,20 @@ class ImportLocalArchive(
             val series = first.numbering?.series?.takeIf { it.isNotBlank() }
             val title = DiskUtil.buildValidFilename(series ?: folder?.name ?: first.stem)
             val root = fileSystem.getBaseDirectory() ?: fail(R.string.archive_import_storage)
+            for (volume in volumes) {
+                currentCoroutineContext().ensureActive()
+                validate(UniFile.fromUri(context, volume.uri) ?: fail(R.string.archive_import_read))
+            }
             val target = findTarget(root, title, volumes)
-            val destination = copyVolumes(root, target, volumes)
+            currentCoroutineContext().ensureActive()
+            val destination = linkVolumes(root, target, files, volumes, isFolder)
             registerChapters(destination, volumes)
         }
     }
 
     private fun volume(uri: Uri, name: String): Volume {
         if (!Archive.isSupported(name)) fail(R.string.archive_import_format)
-        val stem = DiskUtil.buildValidFilename(name.substringBeforeLast('.'), maxBytes = 225)
-        return Volume(uri, "$stem.${name.substringAfterLast('.').lowercase()}")
+        return Volume(uri, linkedArchives.filename(name))
     }
 
     private fun documentName(uri: Uri): String {
@@ -135,64 +136,66 @@ class ImportLocalArchive(
     }
 
     private suspend fun accepts(directory: UniFile, volumes: List<Volume>, requireMatch: Boolean = false): Boolean {
-        val existing = directory.listFiles().orEmpty()
-            .filter { it.isFile && Archive.isSupported(it) }
-            .associateBy { it.name.orEmpty().lowercase() }
+        val existing = linkedArchives.list(directory).associateBy { it.name.orEmpty() } +
+            linkedArchives.entries(directory)
         if (existing.isEmpty()) return false
         var matched = false
         for (volume in volumes) {
-            val file = existing[volume.filename.lowercase()] ?: continue
-            if (file.name != volume.filename || !matches(file, volume.uri)) return false
+            val file = existing[volume.filename] ?: continue
+            if (file.exists() && !matches(file, volume.uri)) return false
             matched = true
         }
         if (matched || requireMatch) return matched
         val series = volumes.first().numbering?.series?.takeIf { it.isNotBlank() } ?: return false
-        return existing.values.all { localVolume(it.name.orEmpty().substringBeforeLast('.'))?.series == series }
+        return existing.keys.all { localVolume(it.substringBeforeLast('.'))?.series == series }
     }
 
     private suspend fun matches(file: UniFile, uri: Uri): Boolean {
         if (file.uri == uri) return true
-        val digest = context.contentResolver.openInputStream(uri)?.use { it.digestAndCopy() }
+        val digest = context.contentResolver.openInputStream(uri)?.use { it.digest() }
             ?: fail(R.string.archive_import_read)
-        return file.openInputStream().use { it.digestAndCopy().contentEquals(digest) }
+        return file.openInputStream().use { it.digest().contentEquals(digest) }
     }
 
-    private suspend fun copyVolumes(root: UniFile, target: String, volumes: List<Volume>): String {
-        val existing = root.findFile(target)
-        val directory = existing ?: root.createDirectory(".yiman-import-${UUID.randomUUID()}")
-            ?: fail(R.string.archive_import_storage)
-        val present = existing?.listFiles().orEmpty().mapTo(mutableSetOf()) { it.name }
-        val pending = mutableListOf<Pair<UniFile, String>>()
-        var published = false
+    private fun linkVolumes(
+        root: UniFile,
+        target: String,
+        files: List<Uri>,
+        volumes: List<Volume>,
+        isFolder: Boolean,
+    ): String {
+        val resolver = context.contentResolver
+        val granted = resolver.persistedUriPermissions.filter { it.isReadPermission }.mapTo(mutableSetOf()) { it.uri }
+        val acquired = mutableListOf<Uri>()
+        var saved = false
         try {
-            for (volume in volumes) {
-                currentCoroutineContext().ensureActive()
-                if (volume.filename in present) continue
-                val file = directory.createFile(".yiman-${UUID.randomUUID()}.tmp")
-                    ?: fail(R.string.archive_import_storage)
-                pending.add(file to volume.filename)
-                context.contentResolver.openInputStream(volume.uri)?.use { input ->
-                    file.openOutputStream().use { input.digestAndCopy(it) }
-                } ?: fail(R.string.archive_import_read)
-                validate(file)
+            // One tree permission covers all volumes, including files added later.
+            for (uri in files.distinct()) {
+                if (uri in granted) continue
+                resolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                acquired.add(uri)
             }
-            currentCoroutineContext().ensureActive()
-            for ((file, name) in pending) {
-                if (directory.findFile(name) != null || !file.renameTo(name) || file.name != name) {
-                    fail(R.string.archive_import_storage)
-                }
-            }
-            if (existing == null && !directory.renameTo(target)) fail(R.string.archive_import_storage)
-            published = true
+            val directory = root.findFile(target) ?: root.createDirectory(target)
+                ?: fail(R.string.archive_import_storage)
+            linkedArchives.link(
+                directory,
+                volumes.associate { it.filename to it.uri },
+                if (isFolder) files.single() else null,
+            )
+            saved = true
             return directory.name ?: fail(R.string.archive_import_storage)
+        } catch (e: SecurityException) {
+            throw IOException(context.getString(R.string.archive_import_permission), e)
         } finally {
-            if (!published) {
-                if (existing == null) directory.delete() else pending.forEach { it.first.delete() }
+            if (!saved) {
+                acquired.forEach { uri ->
+                    runCatching { resolver.releasePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+                }
             }
         }
     }
 
-    private suspend fun InputStream.digestAndCopy(output: OutputStream? = null): ByteArray {
+    private suspend fun InputStream.digest(): ByteArray {
         val digest = MessageDigest.getInstance("SHA-256")
         val buffer = ByteArray(64 * 1024)
         val coroutine = currentCoroutineContext()
@@ -201,20 +204,13 @@ class ImportLocalArchive(
             val count = read(buffer)
             if (count < 0) break
             digest.update(buffer, 0, count)
-            output?.write(buffer, 0, count)
         }
         return digest.digest()
     }
 
     private fun validate(file: UniFile) {
         val hasPage = try {
-            file.archiveReader(context).use { reader ->
-                val page = reader.getImagePages().firstOrNull()
-                if (page == null) return@use false
-                val image = reader.getInputStream(page)?.use { ImageUtil.findImageType(it) }
-                if (image == null) fail(R.string.archive_import_read)
-                true
-            }
+            linkedArchives.hasReadablePage(file)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
