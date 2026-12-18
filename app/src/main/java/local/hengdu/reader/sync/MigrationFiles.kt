@@ -33,6 +33,16 @@ internal data class MigrationEntry(val path: String, val size: Long, val hash: S
     }
 }
 
+internal class UnavailableComic(val path: String) : IOException()
+
+private val partialName = Regex("""[.]yiman-[a-zA-Z0-9_-]{43}[.]part""")
+private val stagingName = Regex("""[.]yiman-[a-zA-Z0-9_-]{43}_tmp""")
+
+private fun stagingFolder(path: String): String {
+    val digest = MessageDigest.getInstance("SHA-256").digest(path.encodeToByteArray())
+    return ".yiman-" + Base64.getUrlEncoder().withoutPadding().encodeToString(digest) + "_tmp"
+}
+
 internal const val BACKUP = "reading.tachibk"
 
 private val media = setOf("jpg", "jpeg", "png", "webp", "gif", "avif", "heic", "heif", "bmp", "jxl", "epub")
@@ -90,7 +100,7 @@ class MigrationFiles(private val storage: StorageManager, private val links: Lin
                     visit(child, path, depth + 1)
                 } else if (depth >= 2 && isComic(name)) {
                     comicPath(path, parts)
-                    if (!child.isFile || child.length() <= 0) throw IOException("Unavailable comic")
+                    if (!child.isFile || child.length() <= 0) throw UnavailableComic(path)
                     files.add(MigrationSource(path, child))
                 }
             }
@@ -101,7 +111,63 @@ class MigrationFiles(private val storage: StorageManager, private val links: Lin
         return files
     }
 
+    internal fun mediaRoot(parts: Set<MigrationPart>): UniFile? = parts.firstOrNull {
+        it == MigrationPart.LOCAL || it == MigrationPart.DOWNLOADS
+    }?.let(::root)
+
+    internal suspend fun temporaryFiles(): List<UniFile> {
+        val result = mutableListOf<UniFile>()
+        suspend fun visit(dir: UniFile, depth: Int, downloads: Boolean, staged: Boolean) {
+            require(depth < 16)
+            for (child in checkNotNull(dir.listFiles())) {
+                currentCoroutineContext().ensureActive()
+                val name = child.name ?: continue
+                if (child.isDirectory) {
+                    val stage = downloads && depth == 3 && stagingName.matches(name)
+                    if (stage || (!name.startsWith('.') && !name.endsWith("_tmp"))) {
+                        visit(child, depth + 1, downloads, staged || stage)
+                    }
+                } else if (child.isFile && (partialName.matches(name) || (staged && isComic(name)))) {
+                    result.add(child)
+                }
+            }
+        }
+        storage.getDownloadsDirectory()?.let { visit(it, 1, true, false) }
+        storage.getLocalSourceDirectory()?.let { visit(it, 1, false, false) }
+        return result
+    }
+
+    private class Stage(val parent: UniFile, val folder: UniFile, val name: String) {
+        val pages = mutableSetOf<String>()
+        var conflict = false
+
+        suspend fun publish() {
+            if (conflict) return
+            // A retry may use a different set of pages. Never publish leftovers from the previous attempt.
+            suspend fun verify(dir: UniFile, prefix: String) {
+                currentCoroutineContext().ensureActive()
+                for (item in checkNotNull(dir.listFiles())) {
+                    val path = prefix + checkNotNull(item.name)
+                    if (item.isDirectory) {
+                        require(path.count { it == '/' } < 12)
+                        verify(item, "$path/")
+                    } else {
+                        if (!pages.remove(path)) throw UnavailableComic(path)
+                    }
+                }
+            }
+            verify(folder, "")
+            check(pages.isEmpty() && parent.findFile(name) == null && folder.renameTo(name))
+        }
+    }
+
     internal inner class Destination {
+        private val stages = mutableMapOf<String, Stage>()
+
+        suspend fun publish() {
+            stages.values.forEach { it.publish() }
+        }
+
         private val dirs = mutableMapOf<String, UniFile>()
         private val archives = mutableMapOf<String, Map<String, UniFile>>()
 
@@ -110,14 +176,27 @@ class MigrationFiles(private val storage: StorageManager, private val links: Lin
             val part = MigrationPart.valueOf(names.first())
             var prefix = part.name
             var directory = dirs.getOrPut(prefix) { root(part) }
-            for (name in names.drop(1).dropLast(1)) {
+            var stage: Stage? = null
+            for ((index, name) in names.drop(1).dropLast(1).withIndex()) {
                 prefix += "/$name"
+                val parent = directory
                 directory = dirs.getOrPut(prefix) {
-                    checkNotNull(directory.findFile(name) ?: directory.createDirectory(name)).also {
-                        check(it.isDirectory && it.name == name)
+                    val existing = parent.findFile(name)
+                    if (part == MigrationPart.DOWNLOADS && index == 2 && existing == null) {
+                        val temp = stagingFolder(prefix)
+                        val folder = checkNotNull(parent.findFile(temp) ?: parent.createDirectory(temp))
+                        check(folder.isDirectory && folder.name == temp)
+                        stages[prefix] = Stage(parent, folder, name)
+                        folder
+                    } else {
+                        checkNotNull(existing ?: parent.createDirectory(name)).also {
+                            check(it.isDirectory && it.name == name)
+                        }
                     }
                 }
+                if (index == 2) stage = stages[prefix]
             }
+            stage?.let { require(it.pages.add(names.drop(4).joinToString("/"))) }
             val name = names.last()
             val linked = if (part == MigrationPart.LOCAL && names.size == 3) {
                 archives.getOrPut(prefix) { links.entries(directory) }[name]
@@ -127,6 +206,7 @@ class MigrationFiles(private val storage: StorageManager, private val links: Lin
             val existing = linked ?: directory.findFile(name)
             if (existing != null) {
                 val same = existing.isFile && existing.length() == entry.size && existing.checksum() == entry.hash
+                if (!same) stage?.conflict = true
                 return Target(null, conflict = !same)
             }
             val partial = ".yiman-${entry.hash}.part"

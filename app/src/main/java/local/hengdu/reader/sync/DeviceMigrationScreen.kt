@@ -49,11 +49,13 @@ import eu.kanade.presentation.components.AppBar
 import eu.kanade.tachiyomi.R
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import mihon.app.di.appGraph
 import tachiyomi.presentation.core.components.material.Scaffold
 
@@ -68,6 +70,7 @@ object DeviceMigrationScreen : Screen {
         val state by states.collectAsStateWithLifecycle()
         var parts by remember { mutableStateOf(setOf(MigrationPart.LIBRARY, MigrationPart.SETTINGS)) }
         var error by remember { mutableStateOf<Int?>(null) }
+        var detail by remember { mutableStateOf<String?>(null) }
         var job by remember { mutableStateOf<Job?>(null) }
         var approval by remember { mutableStateOf(CompletableDeferred<Unit>()) }
 
@@ -75,6 +78,7 @@ object DeviceMigrationScreen : Screen {
             if (job != null) return
             states.value = MoveState.Preparing
             error = null
+            detail = null
             job = scope.launch {
                 try {
                     block()
@@ -84,13 +88,19 @@ object DeviceMigrationScreen : Screen {
                     throw e
                 } catch (_: NoWifi) {
                     error = R.string.move_wifi
+                } catch (e: UnavailableComic) {
+                    error = R.string.move_unavailable
+                    detail = e.path
+                } catch (e: NotEnoughSpace) {
+                    error = R.string.move_no_space
+                    detail = e.path
                 } catch (_: EmptyTransfer) {
                     error = R.string.move_empty
                 } catch (_: Exception) {
                     ensureActive()
                     error = R.string.move_failed
                 } finally {
-                    if (states.value !is MoveState.Done) states.value = null
+                    if (states.value !is MoveState.Done && states.value !is MoveState.Cleaned) states.value = null
                     job = null
                 }
             }
@@ -100,8 +110,8 @@ object DeviceMigrationScreen : Screen {
             val code = result.contents ?: return@rememberLauncherForActivityResult
             approval = CompletableDeferred()
             start {
-                migration.receive(code, { offer ->
-                    states.value = MoveState.Confirm(offer)
+                migration.receive(code, { confirmation ->
+                    states.value = confirmation
                     approval.await()
                 }) { states.value = it }
             }
@@ -135,6 +145,7 @@ object DeviceMigrationScreen : Screen {
                 when (val current = state) {
                     null -> {
                         error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
+                        detail?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                         Text(stringResource(R.string.move_old), style = MaterialTheme.typography.titleMedium)
                         MigrationPart.entries.forEach { part ->
                             val selected = part in parts
@@ -154,18 +165,63 @@ object DeviceMigrationScreen : Screen {
                             modifier = Modifier.fillMaxWidth(),
                         ) { Text(stringResource(R.string.move_send)) }
                         HorizontalDivider()
+                        val scanPrompt = stringResource(R.string.move_scan)
                         Text(stringResource(R.string.move_new), style = MaterialTheme.typography.titleMedium)
                         OutlinedButton(
                             onClick = {
                                 scanner.launch(
                                     ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE)
-                                        .setPrompt(context.getString(R.string.move_scan))
+                                        .setPrompt(scanPrompt)
                                         .setBeepEnabled(false).setOrientationLocked(false),
                                 )
                             },
                             modifier = Modifier.fillMaxWidth(),
                         ) { Text(stringResource(R.string.move_receive)) }
                         Text(stringResource(R.string.move_retry), style = MaterialTheme.typography.bodySmall)
+                        TextButton(onClick = {
+                            approval = CompletableDeferred()
+                            start {
+                                states.value = MoveState.Scanning
+                                val entries = migration.temporaryFiles()
+                                if (entries.isNotEmpty()) {
+                                    val bytes = withContext(Dispatchers.IO) { entries.sumOf { it.length() } }
+                                    states.value = MoveState.Cleanup(entries.size, bytes)
+                                    approval.await()
+                                    val failures = withContext(Dispatchers.IO) {
+                                        entries.count {
+                                            ensureActive()
+                                            !it.isFile || !it.delete()
+                                        }
+                                    }
+                                    states.value = MoveState.Cleaned(failures)
+                                } else {
+                                    states.value = MoveState.Cleaned(0)
+                                }
+                            }
+                        }) { Text(stringResource(R.string.move_inspect)) }
+                    }
+                    MoveState.Scanning -> {
+                        Text(stringResource(R.string.move_inspect))
+                        LinearProgressIndicator(Modifier.fillMaxWidth())
+                    }
+                    is MoveState.Cleanup -> {
+                        val size = Formatter.formatFileSize(context, current.bytes)
+                        Text(stringResource(R.string.move_size, current.count, size))
+                        Text(stringResource(R.string.move_discard_warning))
+                        Button(onClick = {
+                            states.value = MoveState.Scanning
+                            approval.complete(Unit)
+                        }) { Text(stringResource(R.string.move_discard)) }
+                    }
+                    is MoveState.Cleaned -> {
+                        Text(
+                            if (current.failures == 0) {
+                                stringResource(R.string.move_clean)
+                            } else {
+                                stringResource(R.string.move_cleanup_failed, current.failures)
+                            },
+                        )
+                        Button(onClick = { states.value = null }) { Text(stringResource(android.R.string.ok)) }
                     }
                     MoveState.Preparing -> {
                         Text(stringResource(R.string.move_preparing))
@@ -195,6 +251,13 @@ object DeviceMigrationScreen : Screen {
                     }
                     is MoveState.Confirm -> {
                         OfferSummary(current.offer)
+                        if (current.available >= 0) {
+                            val free = Formatter.formatFileSize(context, current.available)
+                            Text(stringResource(R.string.move_free, free))
+                            if (current.offer.bytes > current.available) Text(stringResource(R.string.move_low))
+                        } else {
+                            Text(stringResource(R.string.move_unknown))
+                        }
                         Text(stringResource(R.string.move_confirm))
                         Button(onClick = { approval.complete(Unit) }) { Text(stringResource(R.string.move_accept)) }
                     }
@@ -220,6 +283,10 @@ object DeviceMigrationScreen : Screen {
                             stringResource(R.string.move_partial, current.conflicts, current.errors)
                         }
                         Text(message, style = MaterialTheme.typography.titleMedium)
+                        current.paths.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
+                        if (current.paths.isNotEmpty() && current.conflicts > current.paths.size) {
+                            Text(stringResource(R.string.move_more, current.conflicts - current.paths.size))
+                        }
                         Button(onClick = { navigator.pop() }) { Text(stringResource(android.R.string.ok)) }
                     }
                 }
@@ -234,7 +301,7 @@ object DeviceMigrationScreen : Screen {
 @Composable
 private fun OfferSummary(offer: MigrationOffer) {
     val context = LocalContext.current
-    Text(offer.parts.joinToString(" · ") { context.getString(it.label) })
+    Text(offer.parts.map { stringResource(it.label) }.joinToString(" · "))
     Text(stringResource(R.string.move_size, offer.count, Formatter.formatFileSize(context, offer.bytes)))
 }
 

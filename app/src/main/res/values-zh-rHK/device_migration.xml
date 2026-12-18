@@ -23,4 +23,15 @@
     <string name="move_failed">遷移中斷。請檢查遷移碼、Wi-Fi、儲存空間及檔案權限後重試。</string>
     <string name="move_wifi">請先連上支援 IPv4 的 Wi-Fi。</string>
     <string name="move_empty">所選項目沒有可傳送的檔案。</string>
+    <string name="move_unavailable">請檢查以下檔案，或清理過期的遷移暫存後重試。</string>
+    <string name="move_no_space">空間不足，無法完成以下檔案。請騰出空間後重新掃碼續傳。</string>
+    <string name="move_inspect">檢查遷移暫存空間</string>
+    <string name="move_discard_warning">清理後，未完成的遷移需要重新傳送。已完成的下載和已連結的原檔會保留。</string>
+    <string name="move_discard">清除未完成的遷移檔案</string>
+    <string name="move_clean">沒有剩餘的遷移暫存檔案。</string>
+    <string name="move_cleanup_failed">有 %1$d 個檔案未能清除。</string>
+    <string name="move_free">目的地可用空間 · %1$s</string>
+    <string name="move_low">檔案總量超過可用空間。已有檔案及續傳進度可能減少所需空間。</string>
+    <string name="move_unknown">無法取得可用空間，開始前請先檢查儲存空間。</string>
+    <string name="move_more">另有 %1$d 個衝突</string>
 </resources>

@@ -1,6 +1,7 @@
 package local.hengdu.reader.sync
 
 import android.content.Context
+import android.provider.DocumentsContract
 import androidx.core.net.toUri
 import com.hippo.unifile.UniFile
 import dev.zacsweers.metro.Inject
@@ -10,6 +11,7 @@ import eu.kanade.tachiyomi.data.backup.create.BackupOptions
 import eu.kanade.tachiyomi.data.backup.restore.BackupRestorer
 import eu.kanade.tachiyomi.data.backup.restore.RestoreOptions
 import eu.kanade.tachiyomi.data.download.DownloadCache
+import eu.kanade.tachiyomi.util.storage.DiskUtil
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
@@ -35,12 +37,17 @@ import java.util.UUID
 
 internal sealed interface MoveState {
     data object Preparing : MoveState
+    data object Scanning : MoveState
+    data class Cleanup(val count: Int, val bytes: Long) : MoveState
+    data class Cleaned(val failures: Int) : MoveState
     data class Ready(val code: String, val offer: MigrationOffer) : MoveState
-    data class Confirm(val offer: MigrationOffer) : MoveState
+    data class Confirm(val offer: MigrationOffer, val available: Long) : MoveState
     data class Progress(val index: Int, val bytes: Long, val offer: MigrationOffer) : MoveState
     data object Restoring : MoveState
-    data class Done(val conflicts: Int, val errors: Int) : MoveState
+    data class Done(val conflicts: Int, val errors: Int, val paths: List<String> = emptyList()) : MoveState
 }
+
+internal class NotEnoughSpace(val path: String) : Exception()
 
 internal class NoWifi : Exception()
 internal class EmptyTransfer : Exception()
@@ -54,6 +61,24 @@ class DeviceMigration(
     private val notifier: BackupNotifier,
     private val downloads: DownloadCache,
 ) {
+    internal suspend fun temporaryFiles() = withContext(Dispatchers.IO) { files.temporaryFiles() }
+
+    private fun spaceProbe(root: UniFile?): () -> Long {
+        if (root == null) return { DiskUtil.getAvailableStorageSpace(context.cacheDir) }
+        val uri = root.uri
+        if (uri.authority == "com.android.externalstorage.documents" && DocumentsContract.isTreeUri(uri)) {
+            val volume = DocumentsContract.getTreeDocumentId(uri).substringBefore(':')
+            val locations = context.getExternalFilesDirs(null)
+            val dir = if (volume == "primary") {
+                locations.firstOrNull()
+            } else {
+                locations.filterNotNull().firstOrNull { it.path.startsWith("/storage/$volume/", ignoreCase = true) }
+            }
+            if (dir != null) return { DiskUtil.getAvailableStorageSpace(dir) }
+        }
+        return { DiskUtil.getAvailableStorageSpace(root) }
+    }
+
     private suspend fun wifi() = withTimeoutOrNull(5000) {
         ReadingSync.get(context).lan.wifiLinks().firstOrNull { it?.address != null }
     } ?: throw NoWifi()
@@ -131,7 +156,7 @@ class DeviceMigration(
 
     internal suspend fun receive(
         code: String,
-        confirm: suspend (MigrationOffer) -> Unit,
+        confirm: suspend (MoveState.Confirm) -> Unit,
         update: (MoveState) -> Unit,
     ) = withContext(Dispatchers.IO) {
         val match = requireNotNull(CODE.matchEntire(code))
@@ -149,10 +174,12 @@ class DeviceMigration(
             soTimeout = 300_000
             val wire = LanSyncWire(key, "receiver").transfer(this, receiver = true)
             val offer = wire.readValue<MigrationOffer>()
-            withTimeout(280_000) { confirm(offer) }
+            val availableSpace = spaceProbe(files.mediaRoot(offer.parts))
+            withTimeout(280_000) { confirm(MoveState.Confirm(offer, availableSpace())) }
             wire.writeValue(true)
             val destination = files.Destination()
             val backup = File(context.cacheDir, "receive-${UUID.randomUUID()}.tachibk")
+            val conflictPaths = mutableListOf<String>()
             var conflicts = 0
             var errors = 0
             var done = 0L
@@ -166,10 +193,21 @@ class DeviceMigration(
                     } else {
                         destination.target(entry, offer.parts)
                     }
-                    if (target.conflict) conflicts++
+                    if (target.conflict) {
+                        conflicts++
+                        if (conflictPaths.size < 10) conflictPaths.add(entry.path)
+                    }
                     val file = target.file
                     val offset = file?.length() ?: entry.size
                     require(offset in 0..entry.size)
+                    if (offset < entry.size) {
+                        val free = if (entry.path == BACKUP) {
+                            DiskUtil.getAvailableStorageSpace(context.cacheDir)
+                        } else {
+                            availableSpace()
+                        }
+                        if (free >= 0 && free < entry.size - offset) throw NotEnoughSpace(entry.path)
+                    }
                     wire.writeValue(offset)
                     done += offset
                     update(MoveState.Progress(index + 1, done, offer))
@@ -193,6 +231,7 @@ class DeviceMigration(
                 }
                 check(done == offer.bytes)
                 update(MoveState.Restoring)
+                destination.publish()
                 if (offer.backupNeeded) {
                     val library = MigrationPart.LIBRARY in offer.parts
                     val options = RestoreOptions(
@@ -207,7 +246,7 @@ class DeviceMigration(
                     errors = restore.errorCount
                 }
                 wire.writeValue(listOf(conflicts, errors))
-                update(MoveState.Done(conflicts, errors))
+                update(MoveState.Done(conflicts, errors, conflictPaths))
             } finally {
                 backup.delete()
                 if (MigrationPart.DOWNLOADS in offer.parts) downloads.invalidateCache()

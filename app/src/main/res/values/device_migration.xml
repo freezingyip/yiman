@@ -18,9 +18,20 @@
     <string name="move_progress">Transferring file %1$d of %2$d</string>
     <string name="move_restoring">Verifying and applying data…</string>
     <string name="move_done">Migration complete. Your old device still has its data.</string>
-    <string name="move_partial">Migration finished with %1$d file conflicts and %2$d restore errors. Existing files were kept.</string>
+    <string name="move_partial">Existing files were kept. File conflicts · %1$d. Restore errors · %2$d.</string>
     <string name="move_retry">If interrupted, select the same data and scan a new code to resume. Keep original files accessible.</string>
     <string name="move_failed">Migration interrupted. Check the QR code, Wi-Fi, storage space and file access, then retry.</string>
     <string name="move_wifi">Connect to Wi-Fi with an IPv4 address first.</string>
     <string name="move_empty">No files to transfer in this selection.</string>
+    <string name="move_unavailable">Check the file or clear stale migration data and retry.</string>
+    <string name="move_no_space">Insufficient space to finish this file. Free up space and scan again.</string>
+    <string name="move_inspect">Check migration storage</string>
+    <string name="move_discard_warning">Discarding these files removes the progress of interrupted transfers. Completed downloads and linked originals are kept.</string>
+    <string name="move_discard">Discard unfinished transfers</string>
+    <string name="move_clean">No unfinished transfer files remain.</string>
+    <string name="move_cleanup_failed">Files that could not be removed · %1$d</string>
+    <string name="move_free">Available at destination · %1$s</string>
+    <string name="move_low">The total exceeds free space. Existing files and resumed data may reduce the space needed.</string>
+    <string name="move_unknown">Free space unavailable. Check storage before starting.</string>
+    <string name="move_more">Additional conflicts · %1$d</string>
 </resources>
