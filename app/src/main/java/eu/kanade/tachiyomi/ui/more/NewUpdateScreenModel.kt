@@ -14,7 +14,10 @@ import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metrox.viewmodel.ManualViewModelAssistedFactory
 import dev.zacsweers.metrox.viewmodel.ManualViewModelAssistedFactoryKey
 import eu.kanade.domain.base.BasePreferences
+import eu.kanade.tachiyomi.data.updater.awaitUpdateNetwork
+import eu.kanade.tachiyomi.data.updater.forUpdate
 import eu.kanade.tachiyomi.data.updater.installAppUpdate
+import eu.kanade.tachiyomi.data.updater.updateNetwork
 import eu.kanade.tachiyomi.data.updater.verifyAppUpdate
 import eu.kanade.tachiyomi.extension.util.ExtensionInstaller
 import eu.kanade.tachiyomi.network.GET
@@ -69,14 +72,29 @@ class NewUpdateScreenModel(
     private var installJob: Job? = null
     private var automaticInstallAttempted = false
 
-    fun startDownload() {
+    fun startDownload(automatic: Boolean = false) {
         if (downloadJob?.isActive == true) return
 
         downloadJob = viewModelScope.launch {
-            state.update { it.copy(downloadProgress = 0, stage = Stage.Downloading) }
+            val wifiOnly = automatic && preferences.appUpdatesWifiOnly.get()
             try {
                 withContext(Dispatchers.IO) {
-                    downloadApk()
+                    var retried = false
+                    while (true) {
+                        if (wifiOnly && context.updateNetwork(true) == null) {
+                            state.update { it.copy(stage = Stage.WaitingForWifi) }
+                            context.awaitUpdateNetwork(true)
+                        }
+                        state.update { it.copy(downloadProgress = 0, stage = Stage.Downloading) }
+                        try {
+                            downloadApk(wifiOnly)
+                            break
+                        } catch (e: IOException) {
+                            if (!wifiOnly || retried || context.updateNetwork(true) != null) throw e
+                            retried = true
+                            apkFile.delete()
+                        }
+                    }
                     context.verifyAppUpdate(apkFile)
                 }
                 state.update { it.copy(downloadProgress = 100, stage = Stage.Downloaded) }
@@ -91,7 +109,7 @@ class NewUpdateScreenModel(
         }
     }
 
-    private suspend fun downloadApk() {
+    private suspend fun downloadApk(wifiOnly: Boolean) {
         val progressListener = object : ProgressListener {
             // Progress of the download
             var savedProgress = 0
@@ -111,7 +129,8 @@ class NewUpdateScreenModel(
             }
         }
 
-        val call = network.client.newCachelessCallWithProgress(GET(downloadLink), progressListener)
+        val call = network.client.forUpdate(context, wifiOnly)
+            .newCachelessCallWithProgress(GET(downloadLink), progressListener)
         call.awaitSuccess().use { response ->
             apkFile.sink().buffer().use { output ->
                 val input = response.body.source()
@@ -132,7 +151,7 @@ class NewUpdateScreenModel(
     }
 
     fun installUpdate(automatic: Boolean = false) {
-        if (state.value.stage != Stage.Downloaded || installJob?.isActive == true) return
+        if (state.value.stage !in setOf(Stage.Downloaded, Stage.InstallFailed) || installJob?.isActive == true) return
         if (automatic && (automaticInstallAttempted || !preferences.automaticAppUpdates.get())) return
         if (!context.packageManager.canRequestPackageInstalls()) return
         automaticInstallAttempted = true
@@ -158,7 +177,7 @@ class NewUpdateScreenModel(
                 throw e
             } catch (e: Exception) {
                 logcat(LogPriority.ERROR, e)
-                state.update { it.copy(stage = Stage.Failed) }
+                state.update { it.copy(stage = if (apkFile.isFile) Stage.InstallFailed else Stage.Failed) }
             }
         }
     }
@@ -176,6 +195,8 @@ class NewUpdateScreenModel(
 
     enum class Stage {
         Available,
+        WaitingForWifi,
+        InstallFailed,
         Downloading,
         Downloaded,
         Installing,

@@ -1,0 +1,10 @@
+<resources>
+    <string name="update_wifi_only">只在 Wi-Fi 下自動更新</string>
+    <string name="update_wifi_description">連上 Wi-Fi 後才自動檢查及下載。手動更新仍可使用行動數據。</string>
+    <string name="update_checking">正在檢查 GitHub 新版本…</string>
+    <string name="update_wait_wifi">正在等候 Wi-Fi…</string>
+    <string name="update_retry_install">重試安裝</string>
+    <string name="update_install_failed">安裝失敗。可以使用已驗證的安裝檔重試。</string>
+    <string name="update_download_failed">下載或驗證更新失敗。請重試以重新下載。</string>
+    <string name="update_no_notes">此版本未提供更新說明。</string>
+</resources>

@@ -17,9 +17,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import eu.kanade.presentation.manga.components.MarkdownRender
 import eu.kanade.presentation.theme.TachiyomiPreviewTheme
+import eu.kanade.tachiyomi.BuildConfig
+import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.ui.more.NewUpdateScreenModel
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.OpenInNew
@@ -70,7 +73,7 @@ fun NewUpdateScreen(
     InfoScreen(
         icon = MaterialSymbols.Rounded.Verified,
         headingText = stringResource(MR.strings.update_check_notification_update_available),
-        subtitleText = versionName,
+        subtitleText = "${BuildConfig.VERSION_NAME} → ${versionName.removePrefix("v")}",
         acceptText = when (stage) {
             NewUpdateScreenModel.Stage.Available -> stringResource(MR.strings.update_check_confirm)
             NewUpdateScreenModel.Stage.Downloading -> stringResource(
@@ -79,10 +82,13 @@ fun NewUpdateScreen(
             )
             NewUpdateScreenModel.Stage.Installing -> stringResource(MR.strings.yiman_update_installing)
             NewUpdateScreenModel.Stage.Downloaded -> stringResource(MR.strings.action_install)
+            NewUpdateScreenModel.Stage.WaitingForWifi -> stringResource(R.string.update_wait_wifi)
+            NewUpdateScreenModel.Stage.InstallFailed -> stringResource(R.string.update_retry_install)
             NewUpdateScreenModel.Stage.Failed -> stringResource(MR.strings.action_retry)
         },
         onAcceptClick = onAcceptUpdate,
-        canAccept = stage != NewUpdateScreenModel.Stage.Downloading && stage != NewUpdateScreenModel.Stage.Installing,
+        canAccept = stage != NewUpdateScreenModel.Stage.Downloading &&
+            stage != NewUpdateScreenModel.Stage.Installing && stage != NewUpdateScreenModel.Stage.WaitingForWifi,
         rejectText = stringResource(MR.strings.action_not_now),
         onRejectClick = onRejectUpdate,
         rejectAction = {
@@ -99,10 +105,26 @@ fun NewUpdateScreen(
                 .fillMaxWidth()
                 .padding(vertical = MaterialTheme.padding.large),
         ) {
-            MarkdownRender(
-                content = changelogInfo,
-                flavour = remember { GFMFlavourDescriptor() },
-            )
+            if (stage == NewUpdateScreenModel.Stage.Failed || stage == NewUpdateScreenModel.Stage.InstallFailed) {
+                val reason = if (stage == NewUpdateScreenModel.Stage.InstallFailed) {
+                    R.string.update_install_failed
+                } else {
+                    R.string.update_download_failed
+                }
+                Text(
+                    text = stringResource(reason),
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(bottom = MaterialTheme.padding.small),
+                )
+            }
+            if (changelogInfo.isBlank()) {
+                Text(stringResource(R.string.update_no_notes))
+            } else {
+                MarkdownRender(
+                    content = changelogInfo,
+                    flavour = remember { GFMFlavourDescriptor() },
+                )
+            }
 
             TextButton(
                 onClick = onOpenInBrowser,

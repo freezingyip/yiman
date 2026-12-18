@@ -11,6 +11,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
@@ -23,6 +24,7 @@ import eu.kanade.presentation.util.LocalBackPress
 import eu.kanade.presentation.util.Screen
 import eu.kanade.presentation.util.rememberIs24HourSystem
 import eu.kanade.tachiyomi.BuildConfig
+import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.data.updater.AppUpdateChecker
 import eu.kanade.tachiyomi.ui.more.NewUpdateScreen
 import eu.kanade.tachiyomi.util.lang.toDateTimestampString
@@ -37,6 +39,7 @@ import mihon.app.di.appGraph
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.Label
 import mihon.icons.materialsymbols.rounded.Code
+import mihon.icons.materialsymbols.rounded.Download
 import mihon.icons.materialsymbols.rounded.Info
 import mihon.icons.materialsymbols.rounded.Refresh
 import mihon.icons.materialsymbols.rounded.Sync
@@ -59,6 +62,7 @@ object AboutScreen : Screen() {
         val navigator = LocalNavigator.currentOrThrow
         val is24HourSystem = rememberIs24HourSystem()
         val automaticUpdates = context.appGraph.basePreferences.automaticAppUpdates
+        val wifiOnly = context.appGraph.basePreferences.appUpdatesWifiOnly
         val automaticallyUpdate by automaticUpdates.collectAsState()
         val scope = rememberCoroutineScope()
         var checkingForUpdates by remember { mutableStateOf(false) }
@@ -101,11 +105,27 @@ object AboutScreen : Screen() {
                             onCheckedChanged = automaticUpdates::set,
                         )
                     }
+                    if (automaticallyUpdate) {
+                        item {
+                            val enabled by wifiOnly.collectAsState()
+                            SwitchPreferenceWidget(
+                                title = stringResource(R.string.update_wifi_only),
+                                subtitle = stringResource(R.string.update_wifi_description),
+                                icon = MaterialSymbols.Rounded.Download,
+                                checked = enabled,
+                                onCheckedChanged = wifiOnly::set,
+                            )
+                        }
+                    }
                 }
                 item {
                     TextPreferenceWidget(
                         title = stringResource(MR.strings.check_for_updates),
-                        subtitle = stringResource(MR.strings.yiman_update_releases),
+                        subtitle = if (checkingForUpdates) {
+                            stringResource(R.string.update_checking)
+                        } else {
+                            stringResource(MR.strings.yiman_update_releases)
+                        },
                         icon = MaterialSymbols.Rounded.Refresh,
                         onPreferenceClick = {
                             if (!updaterEnabled) {

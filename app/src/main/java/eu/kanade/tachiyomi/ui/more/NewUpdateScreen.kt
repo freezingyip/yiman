@@ -46,7 +46,7 @@ class NewUpdateScreen(
 
         LaunchedEffect(viewModel) {
             if (automatic && viewModel.state.value.stage == NewUpdateScreenModel.Stage.Available) {
-                viewModel.startDownload()
+                viewModel.startDownload(automatic = true)
             }
         }
         LaunchedEffect(state.stage, lifecycle) {
@@ -66,7 +66,8 @@ class NewUpdateScreen(
             onAcceptUpdate = {
                 when (state.stage) {
                     NewUpdateScreenModel.Stage.Available, NewUpdateScreenModel.Stage.Failed -> viewModel.startDownload()
-                    NewUpdateScreenModel.Stage.Downloaded -> {
+                    NewUpdateScreenModel.Stage.WaitingForWifi -> Unit
+                    NewUpdateScreenModel.Stage.Downloaded, NewUpdateScreenModel.Stage.InstallFailed -> {
                         if (context.packageManager.canRequestPackageInstalls()) {
                             viewModel.installUpdate()
                         } else {

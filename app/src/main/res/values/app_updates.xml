@@ -1,0 +1,10 @@
+<resources>
+    <string name="update_wifi_only">Automatic updates on Wi-Fi only</string>
+    <string name="update_wifi_description">Wait for Wi-Fi to check and download automatically. Manual updates can use mobile data.</string>
+    <string name="update_checking">Checking GitHub for updates…</string>
+    <string name="update_wait_wifi">Waiting for Wi-Fi…</string>
+    <string name="update_retry_install">Retry installation</string>
+    <string name="update_install_failed">Installation failed. You can retry using the verified download.</string>
+    <string name="update_download_failed">Could not download or verify the update. Retry to download it again.</string>
+    <string name="update_no_notes">No release notes were provided.</string>
+</resources>

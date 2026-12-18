@@ -34,6 +34,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -69,6 +70,8 @@ import eu.kanade.presentation.util.DefaultNavigatorScreenTransition
 import eu.kanade.tachiyomi.data.download.DownloadCache
 import eu.kanade.tachiyomi.data.library.LibraryUpdateWorker
 import eu.kanade.tachiyomi.data.notification.NotificationReceiver
+import eu.kanade.tachiyomi.data.updater.awaitUpdateNetwork
+import eu.kanade.tachiyomi.data.updater.nextUpdateDelay
 import eu.kanade.tachiyomi.extension.ExtensionManager
 import eu.kanade.tachiyomi.ui.base.activity.BaseActivity
 import eu.kanade.tachiyomi.ui.browse.source.browse.BrowseSourceScreen
@@ -93,9 +96,11 @@ import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
+import local.hengdu.reader.sync.DeviceMigrationScreen
 import logcat.LogPriority
 import mihon.app.di.AppGraph
 import mihon.app.di.appGraph
@@ -109,7 +114,6 @@ import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.domain.release.interactor.GetApplicationRelease
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.util.collectAsState
-import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
@@ -347,19 +351,26 @@ class MainActivity : BaseActivity() {
         val navigator = LocalNavigator.currentOrThrow
 
         val automaticAppUpdates by preferences.automaticAppUpdates.collectAsState()
-        LaunchedEffect(automaticAppUpdates) {
+        val wifiOnly by preferences.appUpdatesWifiOnly.collectAsState()
+        LaunchedEffect(automaticAppUpdates, wifiOnly) {
             if (!updaterEnabled || !automaticAppUpdates) return@LaunchedEffect
-            var lastCheck: Long? = null
+            var nextCheck = 0L
+            var failures = 0
             // The app can stay open for days now, so a cold start alone rarely checks.
             // Elapsed realtime keeps counting while the device sleeps, unlike the monotonic clock.
             lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 while (true) {
-                    lastCheck?.let {
-                        delay(it + APP_UPDATE_CHECK_INTERVAL.inWholeMilliseconds - SystemClock.elapsedRealtime())
-                    }
-                    lastCheck = SystemClock.elapsedRealtime()
+                    delay(nextCheck - SystemClock.elapsedRealtime())
                     try {
-                        val result = context.appGraph.updateChecker.checkForUpdate()
+                        context.awaitUpdateNetwork(wifiOnly)
+                        val result = context.appGraph.updateChecker.checkForUpdate(wifiOnly)
+                        failures = 0
+                        if (result is GetApplicationRelease.Result.NewUpdate) {
+                            // Navigating away disposes the transfer screen and cancels its active transfer.
+                            snapshotFlow { navigator.lastItem }.first {
+                                it !is DeviceMigrationScreen && it !is OnboardingScreen
+                            }
+                        }
                         if (
                             result is GetApplicationRelease.Result.NewUpdate &&
                             result.release.version != preferences.skippedAppUpdate.get() &&
@@ -377,8 +388,10 @@ class MainActivity : BaseActivity() {
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
+                        failures++
                         logcat(LogPriority.ERROR, e)
                     }
+                    nextCheck = SystemClock.elapsedRealtime() + nextUpdateDelay(failures).inWholeMilliseconds
                 }
             }
         }
@@ -543,4 +556,3 @@ private const val SPLASH_MAX_DURATION = 5000 // ms
 private const val SPLASH_EXIT_ANIM_DURATION = 400L // ms
 
 private val MIGRATING_SCREEN_MIN_DURATION = 1.seconds
-private val APP_UPDATE_CHECK_INTERVAL = 6.hours

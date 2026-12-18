@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.data.updater
 
+import android.content.Context
 import android.os.Build
 import dev.zacsweers.metro.Inject
 import eu.kanade.tachiyomi.BuildConfig
@@ -16,13 +17,15 @@ import tachiyomi.domain.release.model.Release
 
 @Inject
 class AppUpdateChecker(
+    private val context: Context,
     private val network: NetworkHelper,
     private val json: Json,
 ) {
-    suspend fun checkForUpdate(): Result = withContext(Dispatchers.IO) {
+    suspend fun checkForUpdate(wifiOnly: Boolean = false): Result = withContext(Dispatchers.IO) {
         val installed = YimanVersion.parse(BuildConfig.VERSION_NAME) ?: return@withContext Result.NoNewUpdate
         val releases = with(json) {
-            network.client.newCall(GET("https://api.github.com/repos/freezingyip/yiman/releases?per_page=30"))
+            val request = GET("https://api.github.com/repos/freezingyip/yiman/releases?per_page=30")
+            network.client.forUpdate(context, wifiOnly).newCall(request)
                 .awaitSuccess().use { it.parseAs<List<GithubRelease>>() }
         }
 

@@ -48,6 +48,8 @@ class BasePreferences(
 
     val automaticAppUpdates = preferenceStore.getBoolean("automatic_app_updates", true)
 
+    val appUpdatesWifiOnly = preferenceStore.getBoolean("automatic_app_updates_wifi_only", false)
+
     val skippedAppUpdate: Preference<String> = preferenceStore.getString(
         Preference.appStateKey("skipped_app_update"),
         "",
