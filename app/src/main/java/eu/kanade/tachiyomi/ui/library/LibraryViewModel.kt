@@ -400,11 +400,16 @@ class LibraryViewModel(
             }
         }
 
+        fun List<Long>.localLast(): List<Long> {
+            val (local, online) = partition { favoritesById[it]?.isLocal == true }
+            return online + local
+        }
+
         return mapValues { (category, mangaIds) ->
             val previousIds = heldOrder[category]
             if (previousIds != null && category.sort.type != LibrarySort.Type.Random) {
                 val remaining = mangaIds.toMutableSet()
-                return@mapValues previousIds.filter(remaining::remove) + remaining
+                return@mapValues (previousIds.filter(remaining::remove) + remaining).localLast()
             }
 
             val sortedIds = if (category.sort.type == LibrarySort.Type.Random) {
@@ -416,7 +421,7 @@ class LibraryViewModel(
                 mangaIds.mapNotNull { favoritesById[it] }.sortedWith(comparator).map { it.id }
             }
             val (updated, remaining) = sortedIds.partition { favoritesById[it]?.badges?.hasUnseenUpdate == true }
-            updated + remaining
+            (updated + remaining).localLast()
         }
     }
 
