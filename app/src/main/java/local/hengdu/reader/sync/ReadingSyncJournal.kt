@@ -9,18 +9,21 @@ import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
 
 internal class ReadingSyncJournal(private val library: SyncLibrary) {
-    suspend fun capture(): SyncSnapshot = update(emptyList())
+    suspend fun capture(current: SyncSnapshot? = null): SyncSnapshot = update(emptyList(), current)
 
     suspend fun merge(payloads: List<ByteArray>): SyncSnapshot {
-        return update(payloads.map(::decodeDocument))
+        return update(payloads.map(::decodeDocument), null)
     }
 
-    private suspend fun update(incoming: List<SyncDocument>): SyncSnapshot {
+    private suspend fun update(incoming: List<SyncDocument>, current: SyncSnapshot?): SyncSnapshot {
         val state = library.transact {
             val saved = loadSyncState()
             val previous =
                 saved?.let { json.decodeFromString<SyncState>(it) } ?: SyncState(UUID.randomUUID().toString())
             val local = read()
+            if (current != null && current.deviceId == previous.deviceId && local == previous.observed) {
+                return@transact null
+            }
             val records = previous.records.toMutableMap()
             val now = System.currentTimeMillis().coerceAtLeast(1)
             val changes = mutableMapOf<String, String?>()
@@ -61,7 +64,7 @@ internal class ReadingSyncJournal(private val library: SyncLibrary) {
             )
             if (saved == null || previous != next) saveSyncState(json.encodeToString(next))
             next
-        }
+        } ?: return checkNotNull(current)
 
         return SyncSnapshot(state.deviceId, encodeDocument(SyncDocument(records = state.records.toSortedMap())))
     }

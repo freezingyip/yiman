@@ -1,5 +1,6 @@
 package tachiyomi.data.sync
 
+import app.cash.sqldelight.Query
 import app.cash.sqldelight.async.coroutines.awaitAsList
 import app.cash.sqldelight.async.coroutines.awaitAsOne
 import app.cash.sqldelight.async.coroutines.awaitAsOneOrNull
@@ -14,12 +15,23 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import tachiyomi.data.Database
 import tachiyomi.domain.manga.model.Manga
+import java.io.Closeable
 import kotlin.time.Instant
 
 @Inject
 @SingleIn(AppScope::class)
 class SyncLibrary(private val database: Database) {
     private val queries get() = database.reading_syncQueries
+
+    fun observeChanges(onChange: () -> Unit): Closeable {
+        // Together these queries observe manga, chapters, history, categories and membership, but not our journal.
+        val sources = listOf(queries.getSyncChapters(), queries.getSyncCategoryMembers())
+        val listener = object : Query.Listener {
+            override fun queryResultsChanged() = onChange()
+        }
+        sources.forEach { it.addListener(listener) }
+        return Closeable { sources.forEach { it.removeListener(listener) } }
+    }
 
     suspend fun <T> transact(block: suspend SyncLibrary.() -> T): T = withContext(Dispatchers.IO) {
         database.transactionWithResult { block(this@SyncLibrary) }

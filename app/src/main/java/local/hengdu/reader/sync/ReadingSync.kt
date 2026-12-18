@@ -22,7 +22,6 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withTimeoutOrNull
 import mihon.app.di.appGraph
 import tachiyomi.data.sync.SyncLibrary
 import java.util.concurrent.atomic.AtomicReference
@@ -34,7 +33,7 @@ enum class ReadingSyncMode {
 
 @Inject
 @SingleIn(AppScope::class)
-class ReadingSync(context: Context, library: SyncLibrary) {
+class ReadingSync(context: Context, private val library: SyncLibrary) {
     val lan = LanSync(context)
 
     private val prefs = context.getSharedPreferences("reading_sync", Context.MODE_PRIVATE)
@@ -78,7 +77,7 @@ class ReadingSync(context: Context, library: SyncLibrary) {
             combine(mode, lan.paired) { method, paired ->
                 method == ReadingSyncMode.WIFI && paired
             }.distinctUntilChanged().collectLatest { active ->
-                if (active) runLan()
+                if (active) library.observeChanges(::requestSync).use { runLan() }
             }
         }
     }
@@ -91,21 +90,25 @@ class ReadingSync(context: Context, library: SyncLibrary) {
     private suspend fun runLan() {
         while (mode.value == ReadingSyncMode.WIFI && lan.paired.value) {
             try {
+                requested.tryReceive()
                 val initial = journalLock.withLock { journal.capture() }
-                val shared = AtomicReference(initial.payload)
+                val shared = AtomicReference(initial)
                 coroutineScope {
                     launch {
                         while (isActive) {
-                            withTimeoutOrNull(5_000) { requested.receive() }
-                            journalLock.withLock { shared.set(journal.capture().payload) }
-                            delay(500)
+                            requested.receive()
+                            delay(750)
+                            journalLock.withLock {
+                                requested.tryReceive()
+                                shared.set(journal.capture(shared.get()))
+                            }
                         }
                     }
                     lan.run(
                         deviceId = initial.deviceId,
-                        currentPayload = shared::get,
+                        currentPayload = { shared.get().payload },
                         onReceive = { payload ->
-                            journalLock.withLock { shared.set(journal.merge(listOf(payload)).payload) }
+                            journalLock.withLock { shared.set(journal.merge(listOf(payload))) }
                         },
                     )
                 }
