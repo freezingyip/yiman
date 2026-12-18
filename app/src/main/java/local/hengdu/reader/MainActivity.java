@@ -1,6 +1,7 @@
 package local.hengdu.reader;
 
-import android.app.Activity;
+import androidx.activity.ComponentActivity;
+import androidx.activity.OnBackPressedCallback;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.content.res.Configuration;
@@ -33,7 +34,7 @@ import javax.crypto.spec.IvParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 import java.nio.charset.StandardCharsets;
 
-public final class MainActivity extends Activity {
+public final class MainActivity extends ComponentActivity {
   private static final String ORIGIN = "https://reader.local";
   private WebView view;
   private WebView verificationView;
@@ -133,6 +134,12 @@ public final class MainActivity extends Activity {
   }
   @Override public void onCreate(Bundle state) {
     super.onCreate(state);
+    getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+      @Override public void handleOnBackPressed() {
+        if (verificationView != null) closeMh160Verification();
+        else view.evaluateJavascript("if(window.readerBack) window.readerBack(); else history.back()", null);
+      }
+    });
     eu.kanade.tachiyomi.ui.reader.loader.HengduOnlinePageLoader.cleanupStale(this);
     getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
     getWindow().setStatusBarColor(Color.BLACK);
@@ -298,6 +305,5 @@ public final class MainActivity extends Activity {
   }
   @Override public void onResume(){ super.onResume(); if(view!=null && isReaderPage()) HengduProgress.deliver(this, view); }
   @Override public void onConfigurationChanged(Configuration config){ super.onConfigurationChanged(config); }
-  @Override public void onBackPressed() { if (verificationView != null) closeMh160Verification(); else view.evaluateJavascript("if(window.readerBack) window.readerBack(); else history.back()",null); }
   @Override public void onDestroy(){ HengduChapterHandoff.detach(this); HengduOnlineGateway.detach(this); if(offlineEntry!=null) offlineEntry.cancel(); if(verificationView!=null) closeMh160Verification(); if(view!=null) view.destroy(); super.onDestroy(); }
 }
