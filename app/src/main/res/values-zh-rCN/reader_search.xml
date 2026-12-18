@@ -1,0 +1,4 @@
+<resources>
+    <string name="reader_show_remaining">显示本话剩余页数</string>
+    <string name="reader_remaining">剩 %1$d 页</string>
+</resources>

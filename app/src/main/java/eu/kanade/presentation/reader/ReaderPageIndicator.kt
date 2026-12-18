@@ -9,21 +9,30 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.sp
 import eu.kanade.presentation.theme.TachiyomiPreviewTheme
+import eu.kanade.tachiyomi.R
 
 @Composable
 fun ReaderPageIndicator(
     currentPage: Int,
     totalPages: Int,
     modifier: Modifier = Modifier,
+    showRemaining: Boolean = false,
 ) {
     if (currentPage <= 0 || totalPages <= 0) return
 
-    val text = "$currentPage / $totalPages"
+    val position = "$currentPage / $totalPages"
+    val text = if (showRemaining) {
+        val remaining = (totalPages - currentPage).coerceAtLeast(0)
+        "$position · ${stringResource(R.string.reader_remaining, remaining)}"
+    } else {
+        position
+    }
 
     val style = TextStyle(
         color = Color(235, 235, 235),

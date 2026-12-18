@@ -1,0 +1,4 @@
+<resources>
+    <string name="reader_show_remaining">顯示本話剩餘頁數</string>
+    <string name="reader_remaining">剩 %1$d 頁</string>
+</resources>

@@ -201,6 +201,7 @@ class ReaderActivity : BaseActivity() {
         setComposeContent {
             val state by viewModel.state.collectAsState()
             val general by settingsViewModel.general.collectAsState()
+            val showRemaining by readerPreferences.showRemainingPages.collectAsState()
             val showPageNumber by readerPreferences.showPageNumber.collectAsState()
             val flashOnPageChange by readerPreferences.flashOnPageChange.collectAsState()
             val colorOverlayEnabled by readerPreferences.colorFilter.collectAsState()
@@ -263,6 +264,7 @@ class ReaderActivity : BaseActivity() {
 
                 if (!state.menuVisible && showPageNumber) {
                     ReaderPageIndicator(
+                        showRemaining = showRemaining,
                         currentPage = state.currentPage,
                         totalPages = state.totalPages,
                         modifier = Modifier
