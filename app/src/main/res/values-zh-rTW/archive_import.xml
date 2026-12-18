@@ -6,4 +6,6 @@
     <string name="archive_import_no_images">壓縮檔內找不到可閱讀的漫畫圖片。</string>
     <string name="archive_import_duplicate">請選擇檔名不同的分卷。</string>
     <string name="archive_import_permission">無法保留讀取權限，請透過系統檔案選擇器重新選擇原檔或資料夾。</string>
+    <string name="archive_clear_index">清除本機漫畫索引</string>
+    <string name="archive_index_info">%1$s · 下次掃描時會重建索引，保留原始壓縮檔和閱讀進度。</string>
 </resources>

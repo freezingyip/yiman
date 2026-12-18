@@ -46,6 +46,7 @@ import tachiyomi.i18n.MR
 import tachiyomi.source.local.filter.OrderBy
 import tachiyomi.source.local.image.LocalCoverManager
 import tachiyomi.source.local.io.Archive
+import tachiyomi.source.local.io.ArchiveMetadataCache
 import tachiyomi.source.local.io.Format
 import tachiyomi.source.local.io.LinkedArchives
 import tachiyomi.source.local.io.LocalSourceFileSystem
@@ -64,6 +65,7 @@ class LocalSource(
     private val context: Context,
     private val fileSystem: LocalSourceFileSystem,
     private val linkedArchives: LinkedArchives,
+    private val metadataCache: ArchiveMetadataCache,
     private val coverManager: LocalCoverManager,
     private val json: Json,
     private val xml: XML,
@@ -272,9 +274,7 @@ class LocalSource(
         manga.copyFromComicInfo(parseComicInfo(stream))
     }
 
-    private fun setChapterDetailsFromComicInfoFile(stream: InputStream, chapter: SChapter) {
-        val comicInfo = parseComicInfo(stream)
-
+    private fun setChapterDetails(comicInfo: ComicInfo, chapter: SChapter) {
         comicInfo.title?.let { chapter.name = it.value }
         comicInfo.number?.value?.toFloatOrNull()?.let { chapter.chapter_number = it }
         comicInfo.translator?.let { chapter.scanlator = it.value }
@@ -303,6 +303,7 @@ class LocalSource(
             .associateBy { it.name.orEmpty() }
         val linked = linkedArchives.entries(directory, refresh = true)
         val saved = previous.associateBy { it.url }
+        val scan = metadataCache.scan(directory.uri.toString())
         val chapters = (files + linked)
             .mapNotNull { (filename, file) ->
                 val chapterUrl = "${manga.url}/$filename"
@@ -331,9 +332,14 @@ class LocalSource(
                                 epub.fillMetadata(manga, this)
                             }
                         } else {
-                            getComicInfoForChapter(chapterFile) { stream ->
-                                setChapterDetailsFromComicInfoFile(stream, this)
+                            val info = if (format is Format.Archive) {
+                                scan.lookup(chapterFile.uri.toString(), chapterFile.length(), date_upload) {
+                                    getComicInfoForChapter(chapterFile, ::parseComicInfo)
+                                }
+                            } else {
+                                getComicInfoForChapter(chapterFile, ::parseComicInfo)
                             }
+                            if (info != null) setChapterDetails(info, this)
                         }
                     } catch (e: CancellationException) {
                         throw e
@@ -347,6 +353,7 @@ class LocalSource(
             }
             .toMutableList()
 
+        scan.finish()
         val volumes = chapters.map { localVolume(it.url.substringAfter('/').substringBeforeLast('.')) }
         if (volumes.all { it != null } && volumes.distinctBy { it?.number }.size == chapters.size) {
             chapters.forEachIndexed { index, chapter ->

@@ -3,6 +3,7 @@ package eu.kanade.presentation.more.settings.screen
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
+import android.text.format.Formatter
 import androidx.activity.compose.ManagedActivityResultLauncher
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -36,6 +37,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.stringResource
 import androidx.core.net.toUri
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
@@ -57,6 +59,7 @@ import eu.kanade.tachiyomi.util.system.workManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import local.hengdu.reader.sync.DeviceMigrationScreen
 import local.hengdu.reader.sync.ReadingSyncScreen
 import logcat.LogPriority
@@ -110,7 +113,7 @@ object SettingsDataScreen : SearchableSettings {
                 onClick = { navigator.push(ReadingSyncScreen) },
             ),
             Preference.PreferenceItem.TextPreference(
-                title = context.getString(eu.kanade.tachiyomi.R.string.move_title),
+                title = stringResource(eu.kanade.tachiyomi.R.string.move_title),
                 onClick = { navigator.push(DeviceMigrationScreen) },
             ),
             getBackupAndRestoreGroup(backupPreferences = backupPreferences),
@@ -294,6 +297,11 @@ object SettingsDataScreen : SearchableSettings {
         val scope = rememberCoroutineScope()
         val libraryPreferences = remember { context.appGraph.libraryPreferences }
 
+        val archiveCache = remember { context.appGraph.archiveMetadataCache }
+        var archiveSize by remember { mutableStateOf("") }
+        LaunchedEffect(archiveCache) {
+            archiveSize = Formatter.formatFileSize(context, withContext(Dispatchers.IO) { archiveCache.size() })
+        }
         val chapterCache = remember { context.appGraph.chapterCache }
         var cacheReadableSizeSema by remember { mutableIntStateOf(0) }
         val cacheReadableSize by produceState("", cacheReadableSizeSema) {
@@ -329,6 +337,22 @@ object SettingsDataScreen : SearchableSettings {
                                 logcat(LogPriority.ERROR, e)
                                 context.toast(MR.strings.cache_delete_error)
                             }
+                        }
+                    },
+                ),
+                Preference.PreferenceItem.TextPreference(
+                    title = stringResource(eu.kanade.tachiyomi.R.string.archive_clear_index),
+                    subtitle = stringResource(eu.kanade.tachiyomi.R.string.archive_index_info, archiveSize),
+                    onClick = {
+                        scope.launch {
+                            try {
+                                val removed = withContext(Dispatchers.IO) { archiveCache.clear() }
+                                context.toast(context.stringResource(MR.strings.cache_deleted, removed))
+                            } catch (_: java.io.IOException) {
+                                context.toast(MR.strings.cache_delete_error)
+                            }
+                            val size = withContext(Dispatchers.IO) { archiveCache.size() }
+                            archiveSize = Formatter.formatFileSize(context, size)
                         }
                     },
                 ),

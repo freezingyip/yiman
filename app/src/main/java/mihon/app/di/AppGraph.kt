@@ -64,6 +64,7 @@ import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.domain.storage.service.StorageManager
 import tachiyomi.domain.storage.service.StoragePreferences
 import tachiyomi.domain.track.interactor.UpsertTrack
+import tachiyomi.source.local.io.ArchiveMetadataCache
 
 @DependencyGraph(
     scope = AppScope::class,
@@ -120,6 +121,7 @@ interface AppGraph : ViewModelGraph {
     val trackerManager: TrackerManager
     val extensionManager: ExtensionManager
     val chapterCache: ChapterCache
+    val archiveMetadataCache: ArchiveMetadataCache
     val testMangaRepository: MangaRepository
     val testChapterRepository: ChapterRepository
     val testStorageManager: StorageManager

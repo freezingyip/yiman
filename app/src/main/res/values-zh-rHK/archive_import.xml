@@ -1,3 +1,5 @@
 <resources>
     <string name="library_local_badge">本機</string>
+    <string name="archive_clear_index">清除本機漫畫索引</string>
+    <string name="archive_index_info">%1$s · 下次掃描時會重建索引，保留原始壓縮檔和閱讀進度。</string>
 </resources>
