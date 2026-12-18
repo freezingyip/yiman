@@ -190,6 +190,7 @@ class LibraryViewModel(
             isInitialized = true,
             showSystemCategory = showSystemCategory,
             categories = categories,
+            totalBooks = favorites.size,
             favorites = filteredFavorites,
             tracksMap = tracksMap,
             loggedInTrackerIds = trackingFilters.keys,
@@ -869,10 +870,12 @@ class LibraryViewModel(
         val isInitialized: Boolean = false,
         val showSystemCategory: Boolean = false,
         val categories: List<Category> = emptyList(),
+        val totalBooks: Int = 0,
         val favorites: List<LibraryItem> = emptyList(),
         val tracksMap: Map</* Manga */ Long, List<Track>> = emptyMap(),
         val loggedInTrackerIds: Set<Long> = emptySet(),
     ) {
+        val fixedGridColumns: Int? = if (totalBooks > 20) 5 else null
         val favoritesById by lazy { favorites.associateBy { it.id } }
     }
 

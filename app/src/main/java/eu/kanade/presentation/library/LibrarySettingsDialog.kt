@@ -41,6 +41,7 @@ import tachiyomi.presentation.core.util.collectAsState
 
 @Composable
 fun LibrarySettingsDialog(
+    fixedGridColumns: Int?,
     onDismissRequest: () -> Unit,
     viewModel: LibrarySettingsViewModel,
     category: Category?,
@@ -67,6 +68,7 @@ fun LibrarySettingsDialog(
                     viewModel = viewModel,
                 )
                 2 -> DisplayPage(
+                    fixedGridColumns = fixedGridColumns,
                     viewModel = viewModel,
                 )
             }
@@ -237,6 +239,7 @@ private val displayModes = listOf(
 
 @Composable
 private fun ColumnScope.DisplayPage(
+    fixedGridColumns: Int?,
     viewModel: LibrarySettingsViewModel,
 ) {
     val displayMode by viewModel.libraryPreferences.displayMode.collectAsState()
@@ -250,9 +253,17 @@ private fun ColumnScope.DisplayPage(
         }
     }
 
-    if (displayMode != LibraryDisplayMode.List) {
+    if (displayMode != LibraryDisplayMode.List && fixedGridColumns != null) {
+        Text(
+            text = "${stringResource(
+                MR.strings.pref_library_columns,
+            )} · $fixedGridColumns (${stringResource(MR.strings.label_auto)})",
+            modifier = Modifier.padding(horizontal = TabbedDialogPaddings.Horizontal),
+            style = MaterialTheme.typography.bodyMedium,
+        )
+    } else if (displayMode != LibraryDisplayMode.List) {
         val configuration = LocalConfiguration.current
-        val columnPreference = remember {
+        val columnPreference = remember(configuration.orientation) {
             if (configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) {
                 viewModel.libraryPreferences.landscapeColumns
             } else {

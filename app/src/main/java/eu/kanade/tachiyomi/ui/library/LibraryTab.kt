@@ -226,7 +226,8 @@ data object LibraryTab : Tab {
                         },
                         getItemCountForCategory = { state.getItemCountForCategory(it) },
                         getDisplayMode = { viewModel.getDisplayMode() },
-                        getColumnsForOrientation = { viewModel.getColumnsForOrientation(it) },
+                        fixedGridColumns = state.libraryData.fixedGridColumns,
+                        getColumnsForOrientation = viewModel::getColumnsForOrientation,
                         getItemsForCategory = { state.getItemsForCategory(it) },
                     )
                 }
@@ -239,6 +240,7 @@ data object LibraryTab : Tab {
                 LibrarySettingsDialog(
                     onDismissRequest = onDismissRequest,
                     viewModel = settingsViewModel,
+                    fixedGridColumns = state.libraryData.fixedGridColumns,
                     category = state.activeCategory,
                 )
             }

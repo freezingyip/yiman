@@ -76,6 +76,7 @@ fun MangaCompactGridItem(
     onLongClick: () -> Unit,
     isSelected: Boolean = false,
     title: String? = null,
+    narrowCover: Boolean = false,
     onClickContinueReading: (() -> Unit)? = null,
     coverAlpha: Float = 1f,
     coverBadgeStart: @Composable (RowScope.() -> Unit)? = null,
@@ -100,6 +101,7 @@ fun MangaCompactGridItem(
             content = {
                 if (title != null) {
                     CoverTextOverlay(
+                        narrowCover = narrowCover,
                         title = title,
                         onClickContinueReading = onClickContinueReading,
                     )
@@ -123,6 +125,7 @@ fun MangaCompactGridItem(
  */
 @Composable
 private fun BoxScope.CoverTextOverlay(
+    narrowCover: Boolean,
     title: String,
     onClickContinueReading: (() -> Unit)? = null,
 ) {
@@ -139,6 +142,14 @@ private fun BoxScope.CoverTextOverlay(
             .fillMaxWidth()
             .align(Alignment.BottomCenter),
     )
+    if (narrowCover && onClickContinueReading != null) {
+        ContinueReadingButton(
+            size = 24.dp,
+            iconSize = ContinueReadingButtonIconSizeSmall,
+            onClick = onClickContinueReading,
+            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 3.dp, bottom = 23.dp),
+        )
+    }
     Row(
         modifier = Modifier.align(Alignment.BottomStart),
         verticalAlignment = Alignment.Bottom,
@@ -146,7 +157,7 @@ private fun BoxScope.CoverTextOverlay(
         GridItemTitle(
             modifier = Modifier
                 .weight(1f)
-                .padding(8.dp),
+                .padding(if (narrowCover) 3.dp else 8.dp),
             title = title,
             style = MaterialTheme.typography.titleSmall.copy(
                 color = Color.White,
@@ -156,8 +167,9 @@ private fun BoxScope.CoverTextOverlay(
                 ),
             ),
             minLines = 1,
+            maxLines = if (narrowCover) 1 else 2,
         )
-        if (onClickContinueReading != null) {
+        if (!narrowCover && onClickContinueReading != null) {
             ContinueReadingButton(
                 size = ContinueReadingButtonSizeSmall,
                 iconSize = ContinueReadingButtonIconSizeSmall,
