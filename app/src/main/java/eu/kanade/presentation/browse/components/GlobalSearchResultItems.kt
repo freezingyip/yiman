@@ -15,17 +15,24 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import eu.kanade.tachiyomi.R
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.ArrowForward
 import mihon.icons.materialsymbols.roundedfilled.Error
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
+import java.net.ConnectException
+import java.net.NoRouteToHostException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 
 @Composable
 fun GlobalSearchResultItem(
@@ -78,8 +85,41 @@ fun GlobalSearchLoadingResultItem() {
     }
 }
 
+internal enum class SearchFailure {
+    VERIFICATION,
+    TIMEOUT,
+    CONNECTION,
+    OTHER,
+}
+
+internal fun searchFailure(error: Throwable): SearchFailure {
+    for (cause in generateSequence(error) { it.cause }.take(8)) {
+        val message = cause.message.orEmpty()
+        when {
+            cause is SocketTimeoutException -> return SearchFailure.TIMEOUT
+            cause is UnknownHostException || cause is ConnectException || cause is NoRouteToHostException ->
+                return SearchFailure.CONNECTION
+            message.contains("完成驗證") || message.contains("網站驗證") ||
+                message.contains("verify you are human", ignoreCase = true) ||
+                cause.javaClass.simpleName == "CloudflareBypassException" -> return SearchFailure.VERIFICATION
+        }
+    }
+    return SearchFailure.OTHER
+}
+
 @Composable
-fun GlobalSearchErrorResultItem(message: String?) {
+fun GlobalSearchErrorResultItem(
+    error: Throwable,
+    onRetry: (() -> Unit)?,
+    onOpenWebsite: (() -> Unit)?,
+) {
+    val reason = searchFailure(error)
+    val message = when (reason) {
+        SearchFailure.VERIFICATION -> stringResource(R.string.search_verification)
+        SearchFailure.TIMEOUT -> stringResource(R.string.search_timeout)
+        SearchFailure.CONNECTION -> stringResource(R.string.search_connection)
+        SearchFailure.OTHER -> error.message ?: stringResource(MR.strings.unknown_error)
+    }
     Column(
         modifier = Modifier
             .padding(
@@ -90,11 +130,23 @@ fun GlobalSearchErrorResultItem(message: String?) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Icon(imageVector = MaterialSymbols.RoundedFilled.Error, contentDescription = null)
+        Icon(
+            imageVector = MaterialSymbols.RoundedFilled.Error,
+            tint = MaterialTheme.colorScheme.error,
+            contentDescription = null,
+        )
         Spacer(Modifier.height(4.dp))
         Text(
-            text = message ?: stringResource(MR.strings.unknown_error),
+            text = message,
             textAlign = TextAlign.Center,
         )
+        Row {
+            if (onOpenWebsite != null && reason in listOf(SearchFailure.VERIFICATION, SearchFailure.OTHER)) {
+                TextButton(onClick = onOpenWebsite) { Text(stringResource(MR.strings.action_open_in_web_view)) }
+            }
+            if (onRetry != null) {
+                TextButton(onClick = onRetry) { Text(stringResource(MR.strings.action_retry)) }
+            }
+        }
     }
 }

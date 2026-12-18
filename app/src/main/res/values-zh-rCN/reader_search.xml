@@ -1,4 +1,9 @@
 <resources>
     <string name="reader_show_remaining">显示本话剩余页数</string>
     <string name="reader_remaining">剩 %1$d 页</string>
+    <string name="search_show_errors">搜索失败的来源 · %1$d 个 · 查看详情</string>
+    <string name="search_empty_all">没有结果 · 显示全部来源</string>
+    <string name="search_verification">请打开网站完成验证，再返回此页重试。</string>
+    <string name="search_timeout">来源响应超时，请稍后重试。</string>
+    <string name="search_connection">无法连接到此来源。</string>
 </resources>

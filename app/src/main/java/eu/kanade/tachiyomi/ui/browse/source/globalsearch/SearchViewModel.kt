@@ -12,12 +12,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import mihon.domain.manga.model.toDomainManga
@@ -49,6 +50,7 @@ abstract class SearchViewModel(
 
     private val coroutineDispatcher = Dispatchers.IO.limitedParallelism(5)
     private var searchJob: Job? = null
+    private val retries = mutableMapOf<Long, Job>()
 
     private val enabledLanguages = sourcePreferences.enabledLanguages.get()
     private val disabledSources = sourcePreferences.disabledSources.get()
@@ -137,9 +139,11 @@ abstract class SearchViewModel(
         this.lastSourceFilter = sourceFilter
 
         searchJob?.cancel()
+        retries.values.forEach { it.cancel() }
+        retries.clear()
 
-        searchJob = viewModelScope.launch(Dispatchers.IO) {
-            val sources = getSelectedSources()
+        searchJob = viewModelScope.launch {
+            val sources = withContext(Dispatchers.IO) { getSelectedSources() }
 
             // Reuse previous results if possible
             if (sameQuery) {
@@ -161,28 +165,31 @@ abstract class SearchViewModel(
                         return@async
                     }
 
-                    try {
-                        val page = withContext(coroutineDispatcher) {
-                            source.getSearchManga(1, query, source.getFilterList())
-                        }
-
-                        val titles = page.mangas
-                            .map { it.toDomainManga(source.id) }
-                            .distinctBy { it.url }
-                            .let { networkToLocalManga(it) }
-
-                        if (isActive) {
-                            updateItem(source, SearchItemResult.Success(titles))
-                        }
-                    } catch (e: Exception) {
-                        if (isActive) {
-                            updateItem(source, SearchItemResult.Error(e))
-                        }
-                    }
+                    searchSource(source, query)
                 }
-            }
-                .awaitAll()
+            }.awaitAll()
         }
+    }
+
+    fun retry(source: Source) {
+        val query = lastQuery ?: return
+        if (state.value.items[source] !is SearchItemResult.Error) return
+        updateItem(source, SearchItemResult.Loading)
+        retries[source.id] = viewModelScope.launch { searchSource(source, query) }
+    }
+
+    private suspend fun searchSource(source: Source, query: String) {
+        val result = try {
+            withContext(coroutineDispatcher) {
+                val page = source.getSearchManga(1, query, source.getFilterList())
+                val titles = page.mangas.map { it.toDomainManga(source.id) }.distinctBy { it.url }
+                SearchItemResult.Success(networkToLocalManga(titles))
+            }
+        } catch (e: Exception) {
+            currentCoroutineContext().ensureActive()
+            SearchItemResult.Error(e)
+        }
+        updateItem(source, result)
     }
 
     private fun updateItems(items: Map<Source, SearchItemResult>) {

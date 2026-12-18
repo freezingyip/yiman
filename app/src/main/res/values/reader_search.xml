@@ -1,4 +1,9 @@
 <resources>
     <string name="reader_show_remaining">Show pages left in this chapter</string>
     <string name="reader_remaining">Left %1$d</string>
+    <string name="search_show_errors">Sources with errors · %1$d · Show details</string>
+    <string name="search_empty_all">No matches · Show all sources</string>
+    <string name="search_verification">Open the website to complete verification, then return and retry.</string>
+    <string name="search_timeout">The source took too long to respond.</string>
+    <string name="search_connection">Could not connect to this source.</string>
 </resources>
