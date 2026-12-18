@@ -44,20 +44,8 @@ internal fun LibraryCompactGrid(
                     url = manga.thumbnailUrl,
                     lastModified = manga.coverLastModified,
                 ),
-                coverBadgeStart = {
-                    DownloadsBadge(count = libraryItem.badges.downloadCount)
-                    UnreadBadge(count = libraryItem.badges.unreadCount)
-                },
-                coverBadgeEnd = {
-                    if (libraryItem.badges.hasUnseenUpdate) {
-                        NewUpdateBadge()
-                    } else {
-                        LanguageBadge(
-                            isLocal = libraryItem.badges.isLocal,
-                            sourceLanguage = libraryItem.badges.sourceLanguage,
-                        )
-                    }
-                },
+                coverBadgeStart = { LibraryGridBadges(libraryItem.badges) },
+                coverBadgeEnd = { LibraryUpdateOrLanguageBadge(libraryItem.badges) },
                 onLongClick = { onLongClick(libraryItem.libraryManga) },
                 onClick = { onClick(libraryItem.libraryManga) },
                 onClickContinueReading = if (onClickContinueReading != null && libraryItem.unreadCount > 0) {
