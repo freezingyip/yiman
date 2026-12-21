@@ -22,7 +22,7 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * A disk cache whose entries expire [ttl] after they're written, which is all that bounds its size.
+ * A disk cache whose entries expire [ttl] after they're written. Old entries are also removed when the cache exceeds [maxSizeBytes].
  *
  * An entry is one file named after its key's hash. It's written to a temporary file and moved into place, so a
  * crash or a failed write leaves either the old entry or none, never a partial one.
@@ -40,7 +40,11 @@ class TtlDiskCache(
     private val saveDelay: Duration = 2.seconds,
     private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val now: () -> Long = System::currentTimeMillis,
+    private val maxSizeBytes: Long = Long.MAX_VALUE,
 ) {
+    init {
+        require(maxSizeBytes > 0)
+    }
 
     private class Entry(val file: File, val size: Long, val writtenAt: Long)
 
@@ -75,6 +79,7 @@ class TtlDiskCache(
      * Bytes the entries take.
      */
     suspend fun totalSize(): Long = locked {
+        removeExpired()
         // The system deletes cache files when storage runs low
         entries.values.filterNot { it.file.exists() }.forEach { remove(it) }
         size
@@ -138,6 +143,7 @@ class TtlDiskCache(
                 size += entry.size
                 latestWrite = maxOf(latestWrite, entry.writtenAt)
                 removeExpired()
+                trimToSize()
                 changed()
             }
             file
@@ -193,8 +199,11 @@ class TtlDiskCache(
                     // Left by a write that never finished
                     TEMP_INFIX in file.name -> null.also { file.delete() }
                     // Written after the index was last saved
-                    else -> indexed[file.name]
-                        ?: Entry(file, file.length(), file.lastModified()).also { unindexed = true }
+                    else -> {
+                        val actualSize = file.length()
+                        indexed[file.name]?.takeIf { it.size == actualSize }
+                            ?: Entry(file, actualSize, file.lastModified()).also { unindexed = true }
+                    }
                 }
             }
             .sortedBy { it.writtenAt }
@@ -206,6 +215,7 @@ class TtlDiskCache(
 
         if (unindexed || entries.size != indexed.size) changed()
         removeExpired()
+        trimToSize()
     }
 
     /**
@@ -252,6 +262,22 @@ class TtlDiskCache(
         while (iterator.hasNext()) {
             val entry = iterator.next()
             if (!entry.isExpired()) break
+            iterator.remove()
+            entry.file.delete()
+            size -= entry.size
+            removed = true
+        }
+        if (removed) changed()
+    }
+
+    private fun trimToSize() {
+        if (size <= maxSizeBytes) return
+
+        // Keep the most recent file readable even if a single unusually large page exceeds the limit.
+        val iterator = entries.values.iterator()
+        var removed = false
+        while (size > maxSizeBytes && entries.size > 1 && iterator.hasNext()) {
+            val entry = iterator.next()
             iterator.remove()
             entry.file.delete()
             size -= entry.size

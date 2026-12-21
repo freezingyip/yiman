@@ -35,7 +35,10 @@ class TtlDiskCacheTest {
         ttl: Duration = 1.hours,
         saveDelay: Duration = Duration.ZERO,
         dispatcher: CoroutineDispatcher = StandardTestDispatcher(testScheduler),
-    ) = TtlDiskCache(directory, index, ttl, backgroundScope, saveDelay, dispatcher, now = { time })
+        maxSizeBytes: Long = Long.MAX_VALUE,
+    ) = TtlDiskCache(directory, index, ttl, backgroundScope, saveDelay, dispatcher, now = {
+        time
+    }, maxSizeBytes = maxSizeBytes)
 
     private suspend fun TtlDiskCache.put(key: String, value: String) = put(key) { it.write(value.toByteArray()) }
 
@@ -91,6 +94,64 @@ class TtlDiskCacheTest {
         cache.totalSize() shouldBe 8
         entryFiles().size shouldBe 2
         cache.read("b") shouldBe "bbbb"
+    }
+
+    @Test
+    fun `size excludes entries expired while the cache was idle`() = runTest {
+        val cache = cache(ttl = 10.seconds)
+        cache.put("a", "aaaa")
+        time += 5_000
+        cache.put("b", "bb")
+        time += 5_000
+
+        cache.totalSize() shouldBe 2
+        entryFiles().size shouldBe 1
+        cache.read("b") shouldBe "bb"
+    }
+
+    @Test
+    fun `evicts the oldest entries when the byte limit is reached`() = runTest {
+        val cache = cache(maxSizeBytes = 6)
+        cache.put("a", "aaa")
+        cache.put("b", "bb")
+        cache.put("c", "cccc")
+
+        cache.totalSize() shouldBe 6
+        cache.read("a") shouldBe null
+        cache.read("b") shouldBe "bb"
+        cache.read("c") shouldBe "cccc"
+    }
+
+    @Test
+    fun `keeps a single large entry readable until another entry is written`() = runTest {
+        val cache = cache(maxSizeBytes = 3)
+        cache.put("large", "12345")
+        cache.read("large") shouldBe "12345"
+        cache.put("small", "x")
+        cache.totalSize() shouldBe 1
+        cache.read("large") shouldBe null
+    }
+
+    @Test
+    fun `enforces a newly configured limit when reopening an existing cache`() = runTest {
+        val original = cache()
+        original.put("a", "aaa")
+        time += 1
+        original.put("b", "bbbb")
+
+        val limited = cache(maxSizeBytes = 4)
+        limited.totalSize() shouldBe 4
+        limited.read("a") shouldBe null
+        limited.read("b") shouldBe "bbbb"
+    }
+
+    @Test
+    fun `reconciles file sizes after an interrupted index update`() = runTest {
+        val original = cache()
+        val file = original.put("a", "a")
+        file.writeText("updated bytes")
+        val reopened = cache()
+        reopened.totalSize() shouldBe 13
     }
 
     @Test

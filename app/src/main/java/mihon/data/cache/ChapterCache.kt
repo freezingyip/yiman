@@ -43,9 +43,21 @@ class ChapterCache(
     // Out of the cache directory, so the system clearing that leaves the indexes
     private val indexes = File(context.noBackupFilesDir, "chapter_cache")
 
-    private val pageLists = TtlDiskCache(File(root, "pages"), File(indexes, "pages.index"), 1.hours, scope)
+    private val pageLists = TtlDiskCache(
+        File(root, "pages"),
+        File(indexes, "pages.index"),
+        1.hours,
+        scope,
+        maxSizeBytes = 16L * 1024 * 1024,
+    )
 
-    private val images = TtlDiskCache(File(root, "images"), File(indexes, "images.index"), 1.days, scope)
+    private val images = TtlDiskCache(
+        File(root, "images"),
+        File(indexes, "images.index"),
+        1.days,
+        scope,
+        maxSizeBytes = 512L * 1024 * 1024,
+    )
 
     init {
         scope.launch {
