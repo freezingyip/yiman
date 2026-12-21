@@ -52,7 +52,20 @@ class ManwaSource : HttpSource() {
             val request = chain.request()
             if (!ManwaParser.isImageUrl(request.url.toString())) throw IOException("漫蛙圖片網址無效")
             val response = MainActivity.proxy(request.url.toString(), null, "")
-            if (response.statusCode != 200 || !response.mimeType.startsWith("image/")) {
+            if (response.statusCode != 200) {
+                response.data?.close()
+                return@addInterceptor Response.Builder()
+                    .request(request)
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(response.statusCode)
+                    .message(response.reasonPhrase)
+                    .apply {
+                        response.responseHeaders?.get("Retry-After")?.let { header("Retry-After", it) }
+                    }
+                    .body(ByteArray(0).toResponseBody())
+                    .build()
+            }
+            if (!response.mimeType.startsWith("image/")) {
                 response.data?.close()
                 throw IOException("無法載入漫蛙圖片")
             }

@@ -1,7 +1,7 @@
 package local.hengdu.reader.bridge;
 
 import android.content.Context;
-import android.net.Uri;
+import local.hengdu.reader.ReaderDocument;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Base64;
@@ -99,9 +99,7 @@ public final class OfflineChapterTransfer {
         directory = null;
         this.callback = callback;
         try {
-            Uri origin = Uri.parse(view.getUrl() == null ? "" : view.getUrl());
-            if (!"https".equals(origin.getScheme()) || !"reader.local".equals(origin.getHost()) ||
-                    !("/".equals(origin.getPath()) || "/index.html".equals(origin.getPath()))) {
+            if (!ReaderDocument.accepts(view.getUrl())) {
                 throw new IllegalArgumentException("不可信的閱讀器頁面。");
             }
             if (chapterUrl == null || chapterUrl.isEmpty()) throw new IllegalArgumentException("缺少章節網址。");

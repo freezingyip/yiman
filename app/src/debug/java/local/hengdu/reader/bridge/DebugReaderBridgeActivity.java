@@ -31,15 +31,21 @@ public final class DebugReaderBridgeActivity extends Activity {
         wideLastPage = getIntent().getBooleanExtra("wide_last_page", false);
         rejectNext = getIntent().getBooleanExtra("reject_next", false);
         database = "hengdu-reader-test-" + UUID.randomUUID();
-        web = new WebView(this);
-        web.getSettings().setJavaScriptEnabled(true);
+        web = TestReaderWebView.create(this);
         web.getSettings().setDomStorageEnabled(true);
         entry = new HengduOfflineEntry(this, web);
         web.addJavascriptInterface(entry, "HengduOfflineEntry");
         web.addJavascriptInterface(this, "ReaderTestHarness");
         web.setWebViewClient(new WebViewClient() {
+            @Override public boolean onRenderProcessGone(WebView failed, android.webkit.RenderProcessGoneDetail detail) {
+                Log.e("YimanWebTest", "FAIL renderer stopped");
+                finish();
+                return true;
+            }
             @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
-                if (!URL.equals(request.getUrl().toString())) return null;
+                if (!URL.equals(request.getUrl().toString())) {
+                    return new WebResourceResponse("text/plain", "UTF-8", new ByteArrayInputStream(new byte[0]));
+                }
                 String html = "<!doctype html><meta name='viewport' content='width=device-width'><p id='result'>Preparing test…</p><script>" +
                     "const dbReady=new Promise((resolve,reject)=>{let r=indexedDB.open('" + database + "',1);" +
                     "r.onupgradeneeded=()=>r.result.createObjectStore('chapters',{keyPath:'url'});r.onerror=()=>reject(r.error);" +
@@ -67,5 +73,15 @@ public final class DebugReaderBridgeActivity extends Activity {
     @JavascriptInterface public void next(String value) { Log.i("ReaderBridgeTest", "NEXT " + value); }
     @JavascriptInterface public void failure(String value) { Log.e("ReaderBridgeTest", "FAIL " + value); }
     @Override protected void onResume() { super.onResume(); if (pageLoaded) HengduProgress.deliver(this, web); }
-    @Override protected void onDestroy() { if (entry != null) entry.cancel(); if (web != null) web.destroy(); super.onDestroy(); }
+    @Override protected void onDestroy() {
+        if (entry != null) entry.cancel();
+        if (web != null) {
+            if (web.getParent() instanceof android.view.ViewGroup) {
+                ((android.view.ViewGroup) web.getParent()).removeView(web);
+            }
+            web.destroy();
+            web = null;
+        }
+        super.onDestroy();
+    }
 }

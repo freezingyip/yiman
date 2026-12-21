@@ -6,6 +6,7 @@ import android.content.Context
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import androidx.core.content.edit
 import eu.kanade.tachiyomi.ui.reader.ReaderActivity
 import org.json.JSONObject
 import java.io.File
@@ -61,7 +62,7 @@ object HengduReaderFiles {
         synchronized(lock) {
             val map = mappings(activity)
             map.put(chapterId.toString(), JSONObject().put("url", chapterUrl).put("session", token))
-            preferences(activity).edit().putString(MAPPINGS, map.toString()).apply()
+            preferences(activity).edit { putString(MAPPINGS, map.toString()) }
         }
         ensureCallbacks(activity)
     }
@@ -90,7 +91,7 @@ object HengduReaderFiles {
                 val map = mappings(app)
                 if (map.optJSONObject(chapterId.toString())?.optString("session") == token) {
                     map.remove(chapterId.toString())
-                    preferences(app).edit().putString(MAPPINGS, map.toString()).apply()
+                    preferences(app).edit { putString(MAPPINGS, map.toString()) }
                 }
             }
         }

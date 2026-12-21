@@ -1,7 +1,8 @@
 package local.hengdu.reader
 
 import android.content.Context
-import android.net.Uri
+import androidx.core.content.edit
+import androidx.core.net.toUri
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -14,7 +15,7 @@ object HengduCatalog {
 
     private fun validUrl(value: String): Boolean {
         if (value.length !in 1..4096) return false
-        val uri = Uri.parse(value)
+        val uri = value.toUri()
         return uri.scheme == "https" && !uri.host.isNullOrBlank() && uri.userInfo == null
     }
 
@@ -46,7 +47,7 @@ object HengduCatalog {
                 "bookUrl",
                 bookUrl,
             ).put("chapters", chapters).put("direction", direction).toString()
-            prefs.edit().putString(KEY, value).apply()
+            prefs.edit { putString(KEY, value) }
             true
         } catch (_: Exception) {
             false
@@ -84,7 +85,7 @@ object HengduCatalog {
         if (obj.optString("bookUrl") ==
             bookUrl
         ) {
-            prefs.edit().putString(KEY, obj.put("direction", direction).toString()).apply()
+            prefs.edit { putString(KEY, obj.put("direction", direction).toString()) }
         }
     }
 

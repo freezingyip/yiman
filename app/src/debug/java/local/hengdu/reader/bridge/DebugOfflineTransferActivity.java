@@ -28,15 +28,21 @@ public class DebugOfflineTransferActivity extends Activity {
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         database = "hengdu-transfer-test-" + UUID.randomUUID();
-        web = new WebView(this);
-        web.getSettings().setJavaScriptEnabled(true);
+        web = TestReaderWebView.create(this);
         web.getSettings().setDomStorageEnabled(true);
         transfer = new OfflineChapterTransfer(this);
         transfer.attach(web);
         web.addJavascriptInterface(this, "OfflineTestHarness");
         web.setWebViewClient(new WebViewClient() {
+            @Override public boolean onRenderProcessGone(WebView failed, android.webkit.RenderProcessGoneDetail detail) {
+                Log.e("YimanWebTest", "FAIL renderer stopped");
+                finish();
+                return true;
+            }
             @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
-                if (!URL.equals(request.getUrl().toString())) return null;
+                if (!URL.equals(request.getUrl().toString())) {
+                    return new WebResourceResponse("text/plain", "UTF-8", new ByteArrayInputStream(new byte[0]));
+                }
                 String html = "<!doctype html><script>const dbReady=new Promise((resolve,reject)=>{" +
                     "let req=indexedDB.open('" + database + "',1);" +
                     "req.onupgradeneeded=()=>req.result.createObjectStore('chapters',{keyPath:'url'});" +
@@ -115,7 +121,13 @@ public class DebugOfflineTransferActivity extends Activity {
     }
     @Override protected void onDestroy() {
         if (transfer != null) transfer.detach();
-        if (web != null) web.destroy();
+        if (web != null) {
+            if (web.getParent() instanceof android.view.ViewGroup) {
+                ((android.view.ViewGroup) web.getParent()).removeView(web);
+            }
+            web.destroy();
+            web = null;
+        }
         super.onDestroy();
     }
 }

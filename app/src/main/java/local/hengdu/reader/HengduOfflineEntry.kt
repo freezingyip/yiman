@@ -4,7 +4,6 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.net.ConnectivityManager
-import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.webkit.JavascriptInterface
@@ -458,10 +457,7 @@ class HengduOfflineEntry(private val activity: Activity, private val view: WebVi
         transfer.detach()
     }
 
-    private fun trusted(): Boolean {
-        val uri = Uri.parse(view.url ?: "")
-        return uri.scheme == "https" && uri.host == "reader.local" && (uri.path == "/" || uri.path == "/index.html")
-    }
+    private fun trusted(): Boolean = ReaderDocument.accepts(view.url)
 
     private fun report(message: String) {
         if (eu.kanade.tachiyomi.BuildConfig.DEBUG) android.util.Log.d("HengduHandoff", "entry failed: $message")

@@ -3,6 +3,8 @@ package local.hengdu.reader
 import android.app.Activity
 import android.os.Bundle
 import android.util.Log
+import androidx.core.content.edit
+import tachiyomi.core.common.preference.commitChecked
 
 /** Exercises only a synthetic manifest in the separate debug application. */
 class DebugOnlineGatewayActivity : Activity() {
@@ -14,7 +16,7 @@ class DebugOnlineGatewayActivity : Activity() {
             val prefs = getSharedPreferences("hengdu_gateway_test", MODE_PRIVATE)
             if (intent.getStringExtra("phase") == "write") {
                 val token = HengduOnlineGateway.registerChapter(this, url, images)
-                check(prefs.edit().putString("token", token).commit())
+                prefs.commitChecked { putString("token", token) }
                 Log.i("HengduGatewayTest", "WRITE PASS")
             } else {
                 check(HengduOnlineGateway.hasChapter(this, url))
@@ -24,7 +26,7 @@ class DebugOnlineGatewayActivity : Activity() {
                 check(HengduOnlineGateway.hasChapter(this, url))
                 HengduOnlineGateway.removeChapter(this, url, token)
                 check(!HengduOnlineGateway.hasChapter(this, url))
-                prefs.edit().remove("token").commit()
+                prefs.edit { remove("token") }
                 Log.i("HengduGatewayTest", "RESTART PASS")
             }
         } catch (e: Exception) {

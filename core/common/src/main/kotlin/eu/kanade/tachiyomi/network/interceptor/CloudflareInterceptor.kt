@@ -123,7 +123,6 @@ class CloudflareInterceptor(
 
         var webview: WebView? = null
         var listenerScriptHandler: ScriptHandler? = null
-        val useIsolatedWorld = WebViewFeature.isFeatureSupported(WebViewFeature.JS_INJECTION_IN_FRAME_AND_WORLD)
 
         var challengeFound = false
         var cloudflareBypassed = false
@@ -156,7 +155,7 @@ class CloudflareInterceptor(
                 }
             }
 
-            if (useIsolatedWorld) {
+            if (WebViewFeature.isFeatureSupported(WebViewFeature.JS_INJECTION_IN_FRAME_AND_WORLD)) {
                 // An isolated world keeps the bridge out of the page's reach
                 val world = WebViewCompat.getExecutionWorld(webview, "mihon")
                 val origins = setOf(originalRequest.url.origin())
@@ -192,7 +191,7 @@ class CloudflareInterceptor(
                         if (!challengeFound) {
                             // The first request didn't return the challenge, abort.
                             latch.countDown()
-                        } else if (!useIsolatedWorld) {
+                        } else if (listenerScriptHandler == null) {
                             view.evaluateJavascript(listenerScript, null)
                         }
                     }
@@ -239,7 +238,7 @@ class CloudflareInterceptor(
 
             webview?.run {
                 if (!isRenderProcessGone) {
-                    if (useIsolatedWorld) {
+                    if (WebViewFeature.isFeatureSupported(WebViewFeature.JS_INJECTION_IN_FRAME_AND_WORLD)) {
                         WebViewCompat.removeWebMessageListener(
                             this,
                             WebViewCompat.getExecutionWorld(this, "mihon"),

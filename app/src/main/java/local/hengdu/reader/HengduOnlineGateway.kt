@@ -3,6 +3,8 @@ package local.hengdu.reader
 import android.content.Context
 import android.net.Uri
 import android.util.AtomicFile
+import androidx.core.content.edit
+import androidx.core.net.toUri
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -21,8 +23,9 @@ object HengduOnlineGateway {
     private val lock = Any()
 
     @JvmStatic fun attach(activity: MainActivity) {
-        activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putString(USER_AGENT, activity.sourceUserAgent()).apply()
+        activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit {
+            putString(USER_AGENT, activity.sourceUserAgent())
+        }
         cleanupStale(activity)
     }
 
@@ -111,7 +114,7 @@ object HengduOnlineGateway {
 
     private fun validate(image: String): Uri? {
         if (image.length !in 1..16384 || !image.startsWith("/proxy?")) return null
-        val uri = Uri.parse("https://reader.local$image")
+        val uri = "https://reader.local$image".toUri()
         if (uri.scheme != "https" || uri.host != "reader.local" || uri.path != "/proxy" ||
             uri.fragment != null
         ) {

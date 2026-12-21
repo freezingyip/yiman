@@ -2,6 +2,7 @@ package local.hengdu.reader
 
 import android.content.Context
 import android.webkit.WebView
+import androidx.core.content.edit
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.ui.reader.model.InsertPage
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
@@ -24,7 +25,7 @@ object HengduProgress {
     private val lock = Any()
 
     fun discardChapterRequest(context: Context) = synchronized(lock) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(NEXT).apply()
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { remove(NEXT) }
     }
 
     @JvmStatic
@@ -54,7 +55,7 @@ object HengduProgress {
                     .put("nextChapterUrl", nextChapterUrl)
                     .put("pageCount", pageCount),
             )
-            prefs.edit().putString(MAPPINGS, mappings.toString()).apply()
+            prefs.edit { putString(MAPPINGS, mappings.toString()) }
         }
         HengduCatalog.observe(context, bookUrl, chapterUrl, nextChapterUrl)
     }
@@ -67,7 +68,7 @@ object HengduProgress {
         if (next.isBlank() || next == info.optString("chapterUrl")) return false
         val request = JSONObject().put("version", UUID.randomUUID().toString())
             .put("bookUrl", info.getString("bookUrl")).put("chapterUrl", next)
-        prefs.edit().putString(NEXT, request.toString()).apply()
+        prefs.edit { putString(NEXT, request.toString()) }
         true
     }
 
@@ -99,7 +100,7 @@ object HengduProgress {
         if (chapterUrl == info.chapterUrl || info.catalog.chapters.none { it.url == chapterUrl }) return false
         val request = JSONObject().put("version", UUID.randomUUID().toString())
             .put("bookUrl", info.bookUrl).put("chapterUrl", chapterUrl).put("resume", true)
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(NEXT, request.toString()).apply()
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putString(NEXT, request.toString()) }
         true
     }
 
@@ -127,12 +128,13 @@ object HengduProgress {
                     .put("complete", alreadyComplete || page.index == pageCount - 1)
                     .put("updated", System.currentTimeMillis()),
             )
-            prefs.edit().putString(PENDING, pending.toString()).apply()
+            prefs.edit { putString(PENDING, pending.toString()) }
         }
     }
 
     @JvmStatic
     fun deliver(context: Context, view: WebView) {
+        if (!ReaderDocument.accepts(view.url)) return
         val (snapshot, next) = synchronized(lock) {
             val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             JSONObject(prefs.getString(PENDING, "{}") ?: "{}") to prefs.getString(NEXT, null)?.let(::JSONObject)
@@ -171,13 +173,15 @@ object HengduProgress {
                         }
                     }
                 }
-                val editor = prefs.edit().putString(PENDING, pending.toString())
-                if (next != null && ack.optBoolean("chapter") &&
-                    prefs.getString(NEXT, null)?.let(::JSONObject)?.optString("version") == next.optString("version")
-                ) {
-                    editor.remove(NEXT)
+                prefs.edit {
+                    putString(PENDING, pending.toString())
+                    if (next != null && ack.optBoolean("chapter") &&
+                        prefs.getString(NEXT, null)?.let(::JSONObject)?.optString("version") ==
+                        next.optString("version")
+                    ) {
+                        remove(NEXT)
+                    }
                 }
-                editor.apply()
             }
             if (next != null && !ack.optBoolean("chapter") && HengduChapterHandoff.isPending()) {
                 HengduChapterHandoff.failed("無法切換章節，請返回章節列表後重試。")

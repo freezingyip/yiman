@@ -45,9 +45,7 @@ object HengduChapterHandoff {
         if (eu.kanade.tachiyomi.BuildConfig.DEBUG) android.util.Log.d("HengduHandoff", "begin")
         val owner = host.get() ?: return false
         val view = web.get() ?: return false
-        if (owner.isFinishing || owner.isDestroyed ||
-            view.url?.let { it != "https://reader.local/" && it != "https://reader.local/index.html" } != false
-        ) {
+        if (owner.isFinishing || owner.isDestroyed || !ReaderDocument.accepts(view.url)) {
             return false
         }
         reader = WeakReference(activity)

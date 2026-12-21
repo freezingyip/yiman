@@ -1,7 +1,6 @@
 package local.hengdu.reader
 
 import android.content.Context
-import android.net.Uri
 import android.webkit.WebView
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -9,6 +8,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import mihon.app.di.appGraph
 import mihon.core.migration.Migrator
+import tachiyomi.core.common.preference.commitChecked
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.history.model.HistoryUpdate
 import tachiyomi.domain.manga.model.Manga
@@ -52,10 +52,7 @@ object HengduLibraryMigration {
 
     suspend fun importFromWebView(context: Context, webView: WebView): Result {
         val json = withContext(Dispatchers.Main.immediate) {
-            val uri = Uri.parse(webView.url ?: "")
-            require(
-                uri.scheme == "https" && uri.host == "reader.local" && (uri.path == "/" || uri.path == "/index.html"),
-            )
+            require(ReaderDocument.accepts(webView.url))
             withTimeout(10000) {
                 suspendCancellableCoroutine { continuation ->
                     webView.evaluateJavascript(
@@ -71,6 +68,10 @@ object HengduLibraryMigration {
         val chapterRepo = context.appGraph.testChapterRepository
         val historyRepo = context.appGraph.historyRepository
         val prefs = context.getSharedPreferences("hengdu_mihon_library_import", Context.MODE_PRIVATE)
+
+        fun markImported(marker: String) {
+            prefs.commitChecked { putBoolean(marker, true) }
+        }
         var imported = 0
         var alreadyImported = 0
         var awaitingCatalog = 0
@@ -130,7 +131,7 @@ object HengduLibraryMigration {
                 inserted
             }
             if (!already) {
-                check(prefs.edit().putBoolean(key, true).commit())
+                markImported(key)
                 imported++
             }
             val historyKey = "history_" + key
@@ -140,7 +141,7 @@ object HengduLibraryMigration {
                 if (latest != null) {
                     val priorHistory = historyRepo.getHistoryByMangaId(manga.id)
                     if (priorHistory.any { it.readAt != null }) {
-                        check(prefs.edit().putBoolean(historyKey, true).commit())
+                        markImported(historyKey)
                     } else {
                         val chapter = chapterRepo.getChapterByUrlAndMangaId(latest.chapterUrl, manga.id)
                         if (chapter != null) {
@@ -152,7 +153,7 @@ object HengduLibraryMigration {
                                         it.readAt == time
                                 },
                             )
-                            check(prefs.edit().putBoolean(historyKey, true).commit())
+                            markImported(historyKey)
                         }
                     }
                 }

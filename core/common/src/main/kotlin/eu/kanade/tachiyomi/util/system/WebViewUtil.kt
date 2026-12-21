@@ -67,10 +67,7 @@ object WebViewUtil {
             .recoverCatching { context.packageManager.getPackageInfo(YOUTUBE_FOR_TV_PACKAGE, 0) }
             .fold(
                 onSuccess = { it.packageName },
-                onFailure = {
-                    context.packageManager.getInstalledPackages(0)
-                        .random().packageName
-                },
+                onFailure = { context.applicationInfo.packageName },
             )
     }
 }

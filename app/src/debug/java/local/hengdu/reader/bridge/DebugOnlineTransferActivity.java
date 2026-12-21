@@ -21,13 +21,19 @@ public final class DebugOnlineTransferActivity extends Activity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
-        web = new WebView(this);
-        web.getSettings().setJavaScriptEnabled(true);
+        web = TestReaderWebView.create(this);
         transfer = new OfflineChapterTransfer(this);
         transfer.attach(web);
         web.setWebViewClient(new WebViewClient() {
+            @Override public boolean onRenderProcessGone(WebView failed, android.webkit.RenderProcessGoneDetail detail) {
+                Log.e("YimanWebTest", "FAIL renderer stopped");
+                finish();
+                return true;
+            }
             @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
-                if (!URL.equals(request.getUrl().toString())) return null;
+                if (!URL.equals(request.getUrl().toString())) {
+                    return new WebResourceResponse("text/plain", "UTF-8", new ByteArrayInputStream(new byte[0]));
+                }
                 String html = "<!doctype html><script>const onlineFetchChapter=async()=>({title:'Online synthetic',nextChapter:'next',images:['one','two']});" +
                     "window.fetch=async function(u){let n=u==='one'?150000:1024,a=new Uint8Array(n);" +
                     "for(let i=0;i<n;i++)a[i]=u==='one'?i%251:255-i%251;" +
@@ -67,5 +73,15 @@ public final class DebugOnlineTransferActivity extends Activity {
         if (files != null) for (File file : files) file.delete();
         directory.delete();
     }
-    @Override protected void onDestroy() { if (transfer != null) transfer.detach(); if (web != null) web.destroy(); super.onDestroy(); }
+    @Override protected void onDestroy() {
+        if (transfer != null) transfer.detach();
+        if (web != null) {
+            if (web.getParent() instanceof android.view.ViewGroup) {
+                ((android.view.ViewGroup) web.getParent()).removeView(web);
+            }
+            web.destroy();
+            web = null;
+        }
+        super.onDestroy();
+    }
 }
