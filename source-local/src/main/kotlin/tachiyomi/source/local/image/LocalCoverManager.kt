@@ -32,24 +32,17 @@ class LocalCoverManager(
     fun update(
         manga: SManga,
         inputStream: InputStream,
-    ): UniFile? {
-        val directory = fileSystem.getMangaDirectory(manga.url)
-        if (directory == null) {
-            inputStream.close()
-            return null
-        }
-
+    ): UniFile? = inputStream.use { input ->
+        val directory = fileSystem.getMangaDirectory(manga.url) ?: return@use null
         val targetFile = find(manga.url) ?: directory.createFile(DEFAULT_COVER_NAME)!!
 
-        inputStream.use { input ->
-            targetFile.openOutputStream().use { output ->
-                input.copyTo(output)
-            }
+        targetFile.openOutputStream().use { output ->
+            input.copyTo(output)
         }
 
         DiskUtil.createNoMediaFile(directory, context)
 
         manga.thumbnail_url = targetFile.uri.toString()
-        return targetFile
+        targetFile
     }
 }
