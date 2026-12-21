@@ -59,7 +59,17 @@ class WebtoonRecyclerView @JvmOverloads constructor(
 
     var doubleTapZoom = true
 
-    var tapListener: ((MotionEvent) -> Unit)? = null
+    private var tapEvent: MotionEvent? = null
+
+    fun setTapListener(listener: (MotionEvent?) -> Unit) {
+        setOnClickListener { listener(tapEvent) }
+    }
+
+    override fun performClick(): Boolean {
+        if (!isAttachedToWindow || !isEnabled) return false
+        return super.performClick()
+    }
+
     var longTapListener: ((MotionEvent) -> Boolean)? = null
 
     private var isManuallyScrolling = false
@@ -245,8 +255,13 @@ class WebtoonRecyclerView @JvmOverloads constructor(
         override fun onSingleTapConfirmed(ev: MotionEvent): Boolean {
             // A tap is confirmed after a delay, by when the reader can be gone, and scrolling a detached list
             // lays out pages that can't compose
-            if (!tapDuringManualScroll && isAttachedToWindow) {
-                tapListener?.invoke(ev)
+            if (!tapDuringManualScroll && isAttachedToWindow && isEnabled) {
+                tapEvent = ev
+                try {
+                    performClick()
+                } finally {
+                    tapEvent = null
+                }
             }
             return false
         }

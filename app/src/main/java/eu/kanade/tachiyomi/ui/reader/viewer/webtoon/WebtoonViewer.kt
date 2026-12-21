@@ -119,7 +119,11 @@ class WebtoonViewer(val activity: ReaderActivity, val isContinuous: Boolean = tr
                 }
             },
         )
-        recycler.tapListener = { event ->
+        recycler.setTapListener { event ->
+            if (event == null) {
+                activity.toggleMenu()
+                return@setTapListener
+            }
             val viewPosition = IntArray(2)
             recycler.getLocationOnScreen(viewPosition)
             val viewPositionRelativeToWindow = IntArray(2)

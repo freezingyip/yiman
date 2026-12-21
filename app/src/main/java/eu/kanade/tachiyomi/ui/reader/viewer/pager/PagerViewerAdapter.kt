@@ -1,5 +1,7 @@
 package eu.kanade.tachiyomi.ui.reader.viewer.pager
 
+import android.content.Context
+import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
@@ -59,7 +61,14 @@ class PagerViewerAdapter(
     override fun createView(container: ViewGroup, position: Int): View {
         return when (val item = items[position]) {
             is ReaderPage -> pagerItems.partner(item)?.let { partner ->
-                DualPageHolder(readerThemedContext, viewer, item, partner, viewer is R2LPagerViewer, pagerItems)
+                DualPageHolder(readerThemedContext).apply {
+                    addPage(PagerPageHolder(context, viewer, item), pagerItems.dimensions(item))
+                    addPage(
+                        PagerPageHolder(context, viewer, partner),
+                        pagerItems.dimensions(partner),
+                        viewer is R2LPagerViewer,
+                    )
+                }
             } ?: PagerPageHolder(readerThemedContext, viewer, item)
             is ChapterTransition -> PagerTransitionHolder(readerThemedContext, viewer, item)
             else -> throw NotImplementedError("Holder for ${item.javaClass} not implemented")
@@ -101,36 +110,37 @@ class PagerViewerAdapter(
     }
 }
 
-private class DualPageHolder(
-    context: android.content.Context,
-    viewer: PagerViewer,
-    private val first: ReaderPage,
-    val second: ReaderPage,
-    reversed: Boolean,
-    private val pagerItems: PagerItems,
-) : LinearLayout(context), ViewPagerAdapter.PositionableView {
-    override val item: Any get() = first
-    private val displayedPages = if (reversed) listOf(second, first) else listOf(first, second)
+private class DualPageHolder(context: Context) : LinearLayout(context), ViewPagerAdapter.PositionableView {
+    private var firstIndex = 0
+    override val item: ReaderPage get() = (getChildAt(firstIndex) as PagerPageHolder).page
+    val second: ReaderPage get() = (getChildAt(1 - firstIndex) as PagerPageHolder).page
+
     init {
         orientation = HORIZONTAL
-        gravity = android.view.Gravity.CENTER
-        displayedPages.forEach { page ->
-            addView(PagerPageHolder(context, viewer, page), LayoutParams(0, LayoutParams.MATCH_PARENT))
-        }
+        gravity = Gravity.CENTER
     }
 
-    override fun onSizeChanged(width: Int, height: Int, oldWidth: Int, oldHeight: Int) {
-        super.onSizeChanged(width, height, oldWidth, oldHeight)
-        if (width <= 0 || height <= 0) return
-        displayedPages.forEachIndexed { index, page ->
-            val size = pagerItems.dimensions(page) ?: return@forEachIndexed
-            val pageWidth = minOf(width / 2, (height.toLong() * size.first / size.second).toInt()).coerceAtLeast(1)
-            val child = getChildAt(index)
-            val params = child.layoutParams as LayoutParams
-            if (params.width != pageWidth) {
-                params.width = pageWidth
-                child.layoutParams = params
-            }
-        }
+    fun addPage(holder: PagerPageHolder, size: Pair<Int, Int>?, prepend: Boolean = false) {
+        if (prepend) firstIndex = 1
+        addView(holder, if (prepend) 0 else childCount, PageParams(size))
     }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val width = MeasureSpec.getSize(widthMeasureSpec)
+        val height = MeasureSpec.getSize(heightMeasureSpec)
+        for (index in 0 until childCount) {
+            val params = getChildAt(index).layoutParams as PageParams
+            params.width = dualPageWidth(width, height, params.size)
+        }
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+
+    private class PageParams(val size: Pair<Int, Int>?) : LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT)
+}
+
+internal fun dualPageWidth(width: Int, height: Int, size: Pair<Int, Int>?): Int {
+    val available = (width / 2).coerceAtLeast(0)
+    if (available == 0 || height <= 0) return 0
+    if (size == null || size.first <= 0 || size.second <= 0) return available
+    return (height.toLong() * size.first / size.second).coerceIn(1L, available.toLong()).toInt()
 }

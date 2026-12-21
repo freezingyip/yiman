@@ -12,15 +12,21 @@ import eu.kanade.tachiyomi.ui.reader.viewer.GestureDetectorWithLongTap
  * events in order to work with child views that need to disable touch events on this parent. The
  * pager can also be declared to be vertical by creating it with [isHorizontal] to false.
  */
-open class Pager(
+open class Pager @JvmOverloads constructor(
     context: Context,
     isHorizontal: Boolean = true,
 ) : DirectionalViewPager(context, isHorizontal) {
 
-    /**
-     * Tap listener function to execute when a tap is detected.
-     */
-    var tapListener: ((MotionEvent) -> Unit)? = null
+    private var tapEvent: MotionEvent? = null
+
+    fun setTapListener(listener: (MotionEvent?) -> Unit) {
+        setOnClickListener { listener(tapEvent) }
+    }
+
+    override fun performClick(): Boolean {
+        if (!isAttachedToWindow || !isEnabled) return false
+        return super.performClick()
+    }
 
     /**
      * Long tap listener function to execute when a long tap is detected.
@@ -32,8 +38,13 @@ open class Pager(
      */
     private val gestureListener = object : GestureDetectorWithLongTap.Listener() {
         override fun onSingleTapConfirmed(ev: MotionEvent): Boolean {
-            tapListener?.invoke(ev)
-            return true
+            if (!isAttachedToWindow || !isEnabled) return false
+            tapEvent = ev
+            return try {
+                performClick()
+            } finally {
+                tapEvent = null
+            }
         }
 
         override fun onLongTapConfirmed(ev: MotionEvent) {

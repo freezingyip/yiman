@@ -4,20 +4,26 @@ import java.io.IOException
 import java.io.InputStream
 
 /**
- * A download's bytes as they arrive, for one reader. Past [MAX_BYTES], or once that reader is
+ * A download's bytes as they arrive, for one reader. Past [maxBufferBytes], or once that reader is
  * closed, it stops keeping them; [append] never throws, so the download itself carries on.
  */
-class DownloadStream {
+class DownloadStream internal constructor(
+    private val maxBufferBytes: Int = (Runtime.getRuntime().maxMemory() / 32)
+        .coerceIn(64L shl 10, 16L shl 20).toInt(),
+) {
     private val lock = Object()
-    private var data = ByteArray(1 shl 16)
+    private var data = ByteArray(minOf(1 shl 16, maxBufferBytes))
     private var size = 0
     private var done = false
     private var error: Throwable? = null
 
-    /** Presizes for [bytes], e.g. Content-Length; ignored if implausible. */
+    /** Presizes for [bytes], e.g. Content-Length, or leaves decoding until the file is ready. */
     fun reserve(bytes: Long) {
         synchronized(lock) {
-            if (error == null && bytes > data.size && bytes <= MAX_RESERVE) {
+            if (error != null || done) return
+            if (bytes > maxBufferBytes) {
+                drop("Download too large to stream")
+            } else if (bytes > data.size) {
                 try {
                     data = data.copyOf(bytes.toInt())
                 } catch (e: OutOfMemoryError) {
@@ -31,14 +37,14 @@ class DownloadStream {
         synchronized(lock) {
             if (error != null || done) return
             val needed = size.toLong() + length
-            if (needed > MAX_BYTES) {
+            if (needed > maxBufferBytes) {
                 // Too big to decode while downloading; the whole-file decode takes over.
                 drop("Download too large to stream")
                 return
             }
             if (needed > data.size) {
                 data = try {
-                    data.copyOf(maxOf(needed, minOf(data.size.toLong() * 2, MAX_BYTES)).toInt())
+                    data.copyOf(maxOf(needed, minOf(data.size.toLong() * 2, maxBufferBytes.toLong())).toInt())
                 } catch (e: OutOfMemoryError) {
                     // As too large: the download mustn't fail over this copy.
                     drop("Out of memory buffering the download")
@@ -69,12 +75,6 @@ class DownloadStream {
         data = ByteArray(0)
         size = 0
         lock.notifyAll()
-    }
-
-    private companion object {
-        // As the decoder's own input limit.
-        const val MAX_BYTES = 1L shl 30
-        const val MAX_RESERVE = 64L shl 20
     }
 
     inner class Reader : InputStream() {

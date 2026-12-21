@@ -114,34 +114,38 @@ object ImageUtil {
      * Extract the 'side' part from [BufferedSource] and return it as [BufferedSource].
      */
     fun splitInHalf(imageSource: BufferedSource, side: Side): BufferedSource {
-        val imageBitmap = BitmapFactory.decodeStream(imageSource.inputStream())
-        val height = imageBitmap.height
-        val width = imageBitmap.width
-
-        val singlePage = Rect(0, 0, width / 2, height)
-
-        val half = createBitmap(width / 2, height)
-        val part = when (side) {
-            Side.RIGHT -> Rect(width - width / 2, 0, width, height)
-            Side.LEFT -> Rect(0, 0, width / 2, height)
+        val imageBitmap = checkNotNull(BitmapFactory.decodeStream(imageSource.inputStream())) {
+            "Unable to decode page image"
         }
-        half.applyCanvas {
-            drawBitmap(imageBitmap, part, singlePage, null)
+        return imageBitmap.useTemporaryBitmap {
+            val height = imageBitmap.height
+            val width = imageBitmap.width
+            val singlePage = Rect(0, 0, width / 2, height)
+            val part = when (side) {
+                Side.RIGHT -> Rect(width - width / 2, 0, width, height)
+                Side.LEFT -> Rect(0, 0, width / 2, height)
+            }
+            createBitmap(width / 2, height).useTemporaryBitmap { half ->
+                half.applyCanvas { drawBitmap(imageBitmap, part, singlePage, null) }
+                imageBitmap.recycle()
+                half.encodeJpeg()
+            }
         }
-        val output = Buffer()
-        half.compress(Bitmap.CompressFormat.JPEG, 100, output.outputStream())
-
-        return output
     }
 
     fun rotateImage(imageSource: BufferedSource, degrees: Float): BufferedSource {
-        val imageBitmap = BitmapFactory.decodeStream(imageSource.inputStream())
-        val rotated = rotateBitMap(imageBitmap, degrees)
-
-        val output = Buffer()
-        rotated.compress(Bitmap.CompressFormat.JPEG, 100, output.outputStream())
-
-        return output
+        val imageBitmap = checkNotNull(BitmapFactory.decodeStream(imageSource.inputStream())) {
+            "Unable to decode page image"
+        }
+        return imageBitmap.useTemporaryBitmap {
+            val rotated = rotateBitMap(imageBitmap, degrees)
+            if (rotated === imageBitmap) {
+                rotated.encodeJpeg()
+            } else {
+                imageBitmap.recycle()
+                rotated.useTemporaryBitmap { it.encodeJpeg() }
+            }
+        }
     }
 
     private fun rotateBitMap(bitmap: Bitmap, degrees: Float): Bitmap {
@@ -153,30 +157,45 @@ object ImageUtil {
      * Split the image into left and right parts, then merge them into a new image.
      */
     fun splitAndMerge(imageSource: BufferedSource, upperSide: Side): BufferedSource {
-        val imageBitmap = BitmapFactory.decodeStream(imageSource.inputStream())
-        val height = imageBitmap.height
-        val width = imageBitmap.width
-
-        val result = createBitmap(width / 2, height * 2)
-        result.applyCanvas {
-            // right -> upper
-            val rightPart = when (upperSide) {
-                Side.RIGHT -> Rect(width - width / 2, 0, width, height)
-                Side.LEFT -> Rect(0, 0, width / 2, height)
-            }
-            val upperPart = Rect(0, 0, width / 2, height)
-            drawBitmap(imageBitmap, rightPart, upperPart, null)
-            // left -> bottom
-            val leftPart = when (upperSide) {
-                Side.LEFT -> Rect(width - width / 2, 0, width, height)
-                Side.RIGHT -> Rect(0, 0, width / 2, height)
-            }
-            val bottomPart = Rect(0, height, width / 2, height * 2)
-            drawBitmap(imageBitmap, leftPart, bottomPart, null)
+        val imageBitmap = checkNotNull(BitmapFactory.decodeStream(imageSource.inputStream())) {
+            "Unable to decode page image"
         }
+        return imageBitmap.useTemporaryBitmap {
+            val height = imageBitmap.height
+            val width = imageBitmap.width
 
+            createBitmap(width / 2, height * 2).useTemporaryBitmap { result ->
+                result.applyCanvas {
+                    val rightPart = when (upperSide) {
+                        Side.RIGHT -> Rect(width - width / 2, 0, width, height)
+                        Side.LEFT -> Rect(0, 0, width / 2, height)
+                    }
+                    val upperPart = Rect(0, 0, width / 2, height)
+                    drawBitmap(imageBitmap, rightPart, upperPart, null)
+                    val leftPart = when (upperSide) {
+                        Side.LEFT -> Rect(width - width / 2, 0, width, height)
+                        Side.RIGHT -> Rect(0, 0, width / 2, height)
+                    }
+                    val bottomPart = Rect(0, height, width / 2, height * 2)
+                    drawBitmap(imageBitmap, leftPart, bottomPart, null)
+                }
+                imageBitmap.recycle()
+                result.encodeJpeg()
+            }
+        }
+    }
+
+    private inline fun <T> Bitmap.useTemporaryBitmap(block: (Bitmap) -> T): T {
+        return try {
+            block(this)
+        } finally {
+            if (!isRecycled) recycle()
+        }
+    }
+
+    private fun Bitmap.encodeJpeg(): BufferedSource {
         val output = Buffer()
-        result.compress(Bitmap.CompressFormat.JPEG, 100, output.outputStream())
+        check(compress(Bitmap.CompressFormat.JPEG, 100, output.outputStream())) { "Unable to encode page image" }
         return output
     }
 
