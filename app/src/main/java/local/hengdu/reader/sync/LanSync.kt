@@ -27,6 +27,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.DataInputStream
@@ -39,6 +41,7 @@ import java.net.ServerSocket
 import java.net.Socket
 import java.net.SocketTimeoutException
 import java.security.GeneralSecurityException
+import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Base64
 import java.util.concurrent.ConcurrentHashMap
@@ -102,6 +105,8 @@ class LanSync(context: Context) {
                 }
 
                 val wire = LanSyncWire(key, deviceId)
+                // Keep acknowledged snapshots across Wi-Fi reconnects in the same paired session.
+                val received = ReceivedSnapshots()
                 wifiLinks().collectLatest { link ->
                     if (link == null) {
                         syncStatus.value = LanSyncStatus.Unavailable
@@ -110,7 +115,7 @@ class LanSync(context: Context) {
                     while (currentCoroutineContext().isActive) {
                         syncStatus.value = LanSyncStatus.Searching
                         try {
-                            runOnWifi(link, wire, currentPayload, onReceive)
+                            runOnWifi(link, wire, received, currentPayload, onReceive)
                         } catch (_: IOException) {
                             // Wi-Fi may change while awaiting the network callback.
                         } catch (_: SecurityException) {
@@ -128,6 +133,7 @@ class LanSync(context: Context) {
     private suspend fun runOnWifi(
         link: WifiLink,
         wire: LanSyncWire,
+        received: ReceivedSnapshots,
         currentPayload: () -> ByteArray,
         onReceive: suspend (ByteArray) -> Unit,
     ) = withContext(Dispatchers.IO) {
@@ -140,23 +146,14 @@ class LanSync(context: Context) {
                 val discovery = Discovery(nsd, wire)
                 try {
                     discovery.start(server.localPort, link.network)
-                    val received = object : LinkedHashMap<String, ByteArray>() {
-                        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ByteArray>?): Boolean =
-                            size > MAX_PEERS
-                    }
                     suspend fun exchange(socket: Socket, initiated: Boolean, address: InetSocketAddress? = null) {
                         val completed = withTimeoutOrNull(CONNECTION_TIMEOUT_MILLIS) {
                             val message = useSocket(socket) {
                                 if (address != null) it.connect(address, CONNECT_TIMEOUT_MILLIS)
                                 it.soTimeout = READ_TIMEOUT_MILLIS
-                                wire.exchange(it, initiated, currentPayload) { peer ->
-                                    synchronized(received) { received[peer] }
-                                }
+                                wire.exchange(it, initiated, currentPayload, received::knownDigest)
                             }
-                            if (message != null) {
-                                onReceive(message.payload)
-                                synchronized(received) { received[message.peerId] = message.digest }
-                            }
+                            if (message != null) received.applyOnce(message, onReceive)
                             true
                         }
                         if (completed == null) throw SocketTimeoutException("Wi-Fi sync connection timed out")
@@ -199,6 +196,24 @@ class LanSync(context: Context) {
             }
         } finally {
             multicastLock.release()
+        }
+    }
+
+    internal class ReceivedSnapshots {
+        private val mutex = Mutex()
+        private val digests = object : LinkedHashMap<String, ByteArray>(16, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ByteArray>?): Boolean =
+                size > MAX_PEERS
+        }
+
+        fun knownDigest(peer: String): ByteArray? = synchronized(digests) { digests[peer] }
+
+        suspend fun applyOnce(message: LanSyncWire.Received, onReceive: suspend (ByteArray) -> Unit) {
+            mutex.withLock {
+                if (knownDigest(message.peerId)?.let { MessageDigest.isEqual(it, message.digest) } == true) return
+                onReceive(message.payload)
+                synchronized(digests) { digests[message.peerId] = message.digest }
+            }
         }
     }
 

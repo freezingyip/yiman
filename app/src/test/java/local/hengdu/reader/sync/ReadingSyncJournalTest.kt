@@ -48,6 +48,23 @@ class ReadingSyncJournalTest {
     }
 
     @Test
+    fun duplicateOrOlderSnapshotsReuseTheExistingPayload() = runBlocking<Unit> {
+        val first = Device()
+        val second = Device()
+        val key = """["progress","1","book","chapter"]"""
+        first.records[key] = """{"page":3,"readAt":1000}"""
+        val original = first.journal.capture()
+        val merged = second.journal.merge(listOf(original.payload))
+        (second.journal.merge(listOf(original.payload), merged) === merged) shouldBe true
+
+        first.records[key] = """{"page":8,"readAt":2000}"""
+        val newer = first.journal.capture(original)
+        val received = second.journal.merge(listOf(newer.payload), merged)
+        second.records[key] shouldBe first.records[key]
+        (second.journal.merge(listOf(original.payload), received) === received) shouldBe true
+    }
+
+    @Test
     fun removedCategoryPropagatesAfterAnIdlePeriod() = runBlocking<Unit> {
         val first = Device()
         val second = Device()

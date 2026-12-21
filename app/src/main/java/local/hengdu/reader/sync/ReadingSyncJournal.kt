@@ -4,6 +4,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import tachiyomi.data.sync.SyncLibrary
 import java.io.ByteArrayOutputStream
+import java.io.IOException
 import java.util.UUID
 import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
@@ -11,8 +12,13 @@ import java.util.zip.GZIPOutputStream
 internal class ReadingSyncJournal(private val library: SyncLibrary) {
     suspend fun capture(current: SyncSnapshot? = null): SyncSnapshot = update(emptyList(), current)
 
-    suspend fun merge(payloads: List<ByteArray>): SyncSnapshot {
-        return update(payloads.map(::decodeDocument), null)
+    suspend fun merge(payloads: List<ByteArray>, current: SyncSnapshot? = null): SyncSnapshot {
+        val documents = try {
+            payloads.map(::decodeDocument)
+        } catch (e: IllegalArgumentException) {
+            throw IOException("Invalid Wi-Fi sync snapshot", e)
+        }
+        return update(documents, current)
     }
 
     private suspend fun update(incoming: List<SyncDocument>, current: SyncSnapshot?): SyncSnapshot {
@@ -21,7 +27,9 @@ internal class ReadingSyncJournal(private val library: SyncLibrary) {
             val previous =
                 saved?.let { json.decodeFromString<SyncState>(it) } ?: SyncState(UUID.randomUUID().toString())
             val local = read()
-            if (current != null && current.deviceId == previous.deviceId && local == previous.observed) {
+            if (incoming.isEmpty() && current != null && current.deviceId == previous.deviceId &&
+                local == previous.observed
+            ) {
                 return@transact null
             }
             val records = previous.records.toMutableMap()
@@ -62,7 +70,11 @@ internal class ReadingSyncJournal(private val library: SyncLibrary) {
                 observed = if (changes.isEmpty()) local else read(),
                 records = records,
             )
-            if (saved == null || previous != next) saveSyncState(json.encodeToString(next))
+            if (saved == null || previous != next) {
+                saveSyncState(json.encodeToString(next))
+            } else if (current != null && current.deviceId == previous.deviceId) {
+                return@transact null
+            }
             next
         } ?: return checkNotNull(current)
 

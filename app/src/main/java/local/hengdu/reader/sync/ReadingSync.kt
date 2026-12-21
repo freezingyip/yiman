@@ -1,6 +1,7 @@
 package local.hengdu.reader.sync
 
 import android.content.Context
+import androidx.core.content.edit
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
@@ -54,15 +55,15 @@ class ReadingSync(context: Context, private val library: SyncLibrary) {
         // Old test builds may still have cloud jobs and an encrypted connection saved.
         context.workManager.cancelUniqueWork("reading-sync-periodic")
         context.workManager.cancelUniqueWork("reading-sync-exit")
-        context.getSharedPreferences("yiman_reading_sync_cloud", Context.MODE_PRIVATE).edit()
-            .remove("GOOGLE_DRIVE")
-            .remove("DROPBOX")
-            .apply()
+        context.getSharedPreferences("yiman_reading_sync_cloud", Context.MODE_PRIVATE).edit {
+            remove("GOOGLE_DRIVE")
+            remove("DROPBOX")
+        }
     }
 
     fun select(method: ReadingSyncMode) {
         if (method == _mode.value) return
-        prefs.edit().putString("method", method.name).apply()
+        prefs.edit { putString("method", method.name) }
         _mode.value = method
         requestSync()
     }
@@ -108,7 +109,7 @@ class ReadingSync(context: Context, private val library: SyncLibrary) {
                         deviceId = initial.deviceId,
                         currentPayload = { shared.get().payload },
                         onReceive = { payload ->
-                            journalLock.withLock { shared.set(journal.merge(listOf(payload))) }
+                            journalLock.withLock { shared.set(journal.merge(listOf(payload), shared.get())) }
                         },
                     )
                 }
