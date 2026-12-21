@@ -6,4 +6,7 @@
     <string name="search_verification">Open the website to complete verification, then return and retry.</string>
     <string name="search_timeout">The source took too long to respond.</string>
     <string name="search_connection">Could not connect to this source.</string>
+    <string name="mh160_verify_title">Manga 160 verification</string>
+    <string name="mh160_verify_close">Return to reader</string>
+    <string name="reader_web_interrupted">Web page closed unexpectedly. Please try again.</string>
 </resources>

@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.ui.library
 
+import android.app.Application
 import android.net.Uri
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.util.fastAny
@@ -93,7 +94,7 @@ import kotlin.time.Duration.Companion.seconds
 @ContributesIntoMap(AppScope::class, binding = binding<ViewModel>())
 class LibraryViewModel(
     @AppCoroutineScope private val appScope: CoroutineScope,
-    private val context: android.content.Context,
+    private val context: Application,
     private val getLibraryManga: GetLibraryManga,
     private val importLocalArchive: ImportLocalArchive,
     private val getCategories: GetCategories,

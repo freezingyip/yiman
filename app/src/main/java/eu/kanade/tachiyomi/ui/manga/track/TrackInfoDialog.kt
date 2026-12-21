@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.ui.manga.track
 
+import android.app.Application
 import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -212,7 +213,7 @@ data class TrackInfoDialogHomeScreen(
         @Assisted private val mangaId: Long,
         @Assisted private val sourceId: Long,
         @AppCoroutineScope private val appScope: CoroutineScope,
-        private val context: Context,
+        private val context: Application,
         private val getTracks: GetTracks,
         private val getManga: GetManga,
         private val trackerManager: TrackerManager,

@@ -10,6 +10,9 @@ pluginManagement {
 
 dependencyResolutionManagement {
     versionCatalogs {
+        create("libs") {
+            library("zxing-android-embedded", "com.journeyapps:zxing-android-embedded:4.3.0")
+        }
         create("mihonx") {
             from(files("gradle/mihon.versions.toml"))
         }

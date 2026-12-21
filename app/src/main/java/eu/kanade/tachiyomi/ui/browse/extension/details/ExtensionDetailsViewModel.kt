@@ -1,6 +1,6 @@
 package eu.kanade.tachiyomi.ui.browse.extension.details
 
-import android.content.Context
+import android.app.Application
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -40,7 +40,7 @@ import kotlin.time.Duration.Companion.seconds
 @AssistedInject
 class ExtensionDetailsViewModel(
     @Assisted pkgName: String,
-    private val context: Context,
+    private val context: Application,
     private val network: NetworkHelper,
     private val extensionManager: ExtensionManager,
     private val getExtensionSources: GetExtensionSources,

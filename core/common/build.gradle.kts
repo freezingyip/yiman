@@ -20,6 +20,12 @@ kotlin {
 }
 
 dependencies {
+    constraints {
+        api(libs.androidx.lifecycle.runtime) {
+            because("Use the same Lifecycle runtime and lint checks as the app")
+        }
+    }
+
     implementation(projects.core.metro)
     implementation(projects.i18n)
 

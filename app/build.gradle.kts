@@ -174,7 +174,7 @@ android {
     }
 
     lint {
-        abortOnError = false
+        abortOnError = true
         checkReleaseBuilds = false
     }
 }
@@ -206,7 +206,7 @@ baselineProfile {
 dependencies {
     baselineProfile(projects.baselineProfile)
 
-    implementation("com.journeyapps:zxing-android-embedded:4.3.0")
+    implementation(libs.zxing.android.embedded)
 
     implementation(projects.i18n)
     implementation(projects.icons.customMaterialSymbols)

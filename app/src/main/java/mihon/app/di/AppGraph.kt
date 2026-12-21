@@ -1,5 +1,6 @@
 package mihon.app.di
 
+import android.app.Application
 import android.content.Context
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.DependencyGraph
@@ -87,6 +88,9 @@ interface AppGraph : ViewModelGraph {
     fun inject(notificationReceiver: SecureActivityDelegateImpl)
     fun inject(extensionInstallActivity: ExtensionInstallActivity)
 
+    @Provides
+    fun provideContext(application: Application): Context = application
+
     val context: Context
 
     val viewModelFactory: MetroViewModelFactory
@@ -147,6 +151,6 @@ interface AppGraph : ViewModelGraph {
 
     @DependencyGraph.Factory
     fun interface Factory {
-        fun create(@Provides context: Context, @Provides @IsDebugBuild isDebugBuild: Boolean): AppGraph
+        fun create(@Provides application: Application, @Provides @IsDebugBuild isDebugBuild: Boolean): AppGraph
     }
 }

@@ -1,6 +1,6 @@
 package eu.kanade.tachiyomi.ui.updates
 
-import android.content.Context
+import android.app.Application
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
@@ -70,7 +70,7 @@ import kotlin.time.Duration.Companion.seconds
 @ContributesIntoMap(AppScope::class, binding = binding<ViewModel>())
 class UpdatesViewModel(
     @AppCoroutineScope private val appScope: CoroutineScope,
-    private val context: Context,
+    private val context: Application,
     private val sourceManager: SourceManager,
     private val downloadManager: DownloadManager,
     private val downloadCache: DownloadCache,

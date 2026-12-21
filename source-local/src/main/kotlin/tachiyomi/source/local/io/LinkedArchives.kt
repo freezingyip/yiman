@@ -10,6 +10,7 @@ import eu.kanade.tachiyomi.util.storage.DiskUtil
 import kotlinx.coroutines.CancellationException
 import mihon.core.archive.archiveReader
 import org.json.JSONObject
+import tachiyomi.core.common.preference.commitChecked
 import tachiyomi.core.common.util.system.ImageUtil
 import java.io.IOException
 
@@ -51,8 +52,8 @@ class LinkedArchives(private val context: Context) {
             folders.put(tree.toString(), true)
             index.put("folders", folders)
         }
-        if (!preferences.edit().putString(directory.uri.toString(), index.toString()).commit()) {
-            throw IOException("Could not save local comic links")
+        preferences.commitChecked(onFailure = { IOException("Could not save local comic links") }) {
+            putString(directory.uri.toString(), index.toString())
         }
     }
 
