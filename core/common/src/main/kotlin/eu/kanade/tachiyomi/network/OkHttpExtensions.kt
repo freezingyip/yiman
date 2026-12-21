@@ -15,6 +15,8 @@ import rx.Observable
 import rx.Producer
 import rx.Subscription
 import java.io.IOException
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
 import kotlin.concurrent.atomics.AtomicBoolean
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.coroutines.resumeWithException
@@ -112,11 +114,20 @@ suspend fun Call.awaitSuccess(): Response {
     val callStack = Exception().stackTrace.run { copyOfRange(1, size) }
     val response = await(callStack)
     if (!response.isSuccessful) {
+        val retryAfter = response.header("Retry-After")?.trim()?.let(::parseRetryAfterSeconds)
+        val error = HttpException(response.code, retryAfter).apply { stackTrace = callStack }
         response.close()
-        throw HttpException(response.code).apply { stackTrace = callStack }
+        throw error
     }
     return response
 }
+
+private fun parseRetryAfterSeconds(value: String): Long? =
+    value.toLongOrNull()?.takeIf { it >= 0 } ?: runCatching {
+        val remainingMillis = ZonedDateTime.parse(value, DateTimeFormatter.RFC_1123_DATE_TIME)
+            .toInstant().toEpochMilli() - System.currentTimeMillis()
+        (remainingMillis.coerceAtLeast(0) + 999) / 1000
+    }.getOrNull()
 
 fun OkHttpClient.newCachelessCallWithProgress(
     request: Request,
@@ -126,16 +137,7 @@ fun OkHttpClient.newCachelessCallWithProgress(
     val progressClient = newBuilder()
         .cache(null)
         .addNetworkInterceptor { chain ->
-            val request = chain.request()
-                .newBuilder()
-                .apply {
-                    if (existingSize > 0 && request.header("Range") == null) {
-                        header("Range", "bytes=$existingSize-")
-                    }
-                }
-                .build()
-
-            val originalResponse = chain.proceed(request)
+            val originalResponse = chain.proceed(chain.request())
             val actualExistingSize = if (originalResponse.code == 206) existingSize else 0L
             originalResponse.newBuilder()
                 .body(ProgressResponseBody(originalResponse.body, listener, actualExistingSize))
@@ -143,7 +145,13 @@ fun OkHttpClient.newCachelessCallWithProgress(
         }
         .build()
 
-    return progressClient.newCall(request)
+    // The Range header must be present before OkHttp chooses whether to transparently decode gzip.
+    val rangedRequest = if (existingSize > 0 && request.header("Range") == null) {
+        request.newBuilder().header("Range", "bytes=$existingSize-").build()
+    } else {
+        request
+    }
+    return progressClient.newCall(rangedRequest)
 }
 
 context(_: Json)

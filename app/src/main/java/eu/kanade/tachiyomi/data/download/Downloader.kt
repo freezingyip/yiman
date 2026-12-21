@@ -10,13 +10,11 @@ import eu.kanade.domain.manga.model.getComicInfo
 import eu.kanade.tachiyomi.data.download.model.Download
 import eu.kanade.tachiyomi.data.library.LibraryUpdateNotifier
 import eu.kanade.tachiyomi.data.notification.NotificationHandler
-import eu.kanade.tachiyomi.network.HttpException
 import eu.kanade.tachiyomi.source.UnmeteredSource
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.util.storage.DiskUtil
 import eu.kanade.tachiyomi.util.storage.DiskUtil.NOMEDIA_FILE
-import eu.kanade.tachiyomi.util.storage.saveTo
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -25,7 +23,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
@@ -34,9 +31,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.job
@@ -51,9 +46,7 @@ import mihon.core.archive.ZipWriter
 import mihon.core.metro.AppCoroutineScope
 import mihon.data.cache.ChapterCache
 import nl.adaptivity.xmlutil.serialization.XML
-import okhttp3.Response
 import tachiyomi.core.common.i18n.stringResource
-import tachiyomi.core.common.util.system.ImageUtil
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.core.metadata.comicinfo.COMIC_INFO_FILE
 import tachiyomi.core.metadata.comicinfo.ComicInfo
@@ -64,9 +57,9 @@ import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.domain.track.interactor.GetTracks
 import tachiyomi.i18n.MR
+import java.io.IOException
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
-import kotlin.time.Duration.Companion.seconds
 
 /**
  * This class is the one in charge of downloading chapters.
@@ -461,23 +454,20 @@ class Downloader(
 
             download.status = Download.State.DOWNLOADING
 
+            val completedPages = buildMap {
+                tmpDir.listFiles().orEmpty().forEach { file ->
+                    val prefix = file.name?.let(::downloadedPagePrefix)
+                    if (prefix != null && file.isFile) putIfAbsent(prefix, file)
+                }
+            }
+
             // Start downloading images, consider we can have downloaded images already
             coroutineScope {
                 pageList.forEach { page ->
                     slots.acquire()
                     // Released on completion, since a page canceled before it starts never runs its body
                     launch(Dispatchers.IO) {
-                        // Fetch image URL if necessary
-                        if (page.imageUrl.isNullOrEmpty()) {
-                            page.status = Page.State.LoadPage
-                            try {
-                                page.imageUrl = download.source.getImageUrl(page)
-                            } catch (e: Throwable) {
-                                page.status = Page.State.Error(e)
-                            }
-                        }
-
-                        getOrDownloadImage(page, download, tmpDir)
+                        getOrDownloadImage(page, download, tmpDir, completedPages)
                         notifier.onProgressChange(download)
                     }.invokeOnCompletion { slots.release() }
                 }
@@ -498,11 +488,15 @@ class Downloader(
                 download.source,
             )
 
-            // Only rename the directory if it's downloaded
+            // Remove interrupted-transfer files before publishing the finished chapter.
+            tmpDir.listFiles().orEmpty().filter { it.name.orEmpty().endsWith(".tmp") }.forEach {
+                deleteTemporaryFile(it)
+            }
+
             if (downloadPreferences.saveChaptersAsCBZ.get()) {
                 archiveChapter(mangaDir, chapterDirname, tmpDir)
             } else {
-                tmpDir.renameTo(chapterDirname)
+                if (!tmpDir.renameTo(chapterDirname)) throw IOException("Could not finalize chapter download")
             }
             cache.addChapter(chapterDirname, mangaDir, download.manga)
 
@@ -525,35 +519,37 @@ class Downloader(
      * @param download the download of the page.
      * @param tmpDir the temporary directory of the download.
      */
-    private suspend fun getOrDownloadImage(page: Page, download: Download, tmpDir: UniFile) {
-        // If the image URL is empty, do nothing
-        if (page.imageUrl == null) {
-            return
-        }
-
+    private suspend fun getOrDownloadImage(
+        page: Page,
+        download: Download,
+        tmpDir: UniFile,
+        completedPages: Map<String, UniFile>,
+    ) {
         val digitCount = (download.pages?.size ?: 0).toString().length.coerceAtLeast(3)
         val filename = "%0${digitCount}d".format(Locale.ENGLISH, page.number)
 
-        // Try to find the image file
-        val imageFile = tmpDir.listFiles()?.firstOrNull {
-            isDownloadedPageImage(it.name ?: return@firstOrNull false, filename)
-        }
-
         try {
-            // If the image is already downloaded, do nothing. Otherwise download from network
-            val file = when {
-                imageFile != null -> imageFile
-                else -> copyImageFromCache(page.imageUrl!!, tmpDir, filename)
+            val existing = completedPages[filename]
+            val file = if (existing != null && existing.length() > 0 &&
+                downloadedImageType(existing.openInputStream()) != null
+            ) {
+                existing
+            } else {
+                existing?.let(::deleteTemporaryFile)
+                if (page.imageUrl.isNullOrEmpty()) {
+                    page.status = Page.State.LoadPage
+                    page.imageUrl = download.source.getImageUrl(page)
+                }
+                val imageUrl = page.imageUrl?.takeIf { it.isNotEmpty() } ?: throw IOException("Image URL is empty")
+                copyImageFromCache(imageUrl, tmpDir, filename)
                     ?: downloadImage(page, download.source, tmpDir, filename)
             }
 
-            // When the page is ready, set page path, progress (just in case) and status
             page.uri = file.uri
             page.progress = 100
             page.status = Page.State.Ready
         } catch (e: Throwable) {
             if (e is CancellationException) throw e
-            // Mark this page as error and allow to download the remaining
             page.progress = 0
             page.status = Page.State.Error(e)
             notifier.onError(e.message, download.chapter.name, download.manga.title, download.manga.id)
@@ -571,39 +567,9 @@ class Downloader(
     private suspend fun downloadImage(page: Page, source: HttpSource, tmpDir: UniFile, filename: String): UniFile {
         page.status = Page.State.DownloadImage
         page.progress = 0
-        return flow {
-            val file = tmpDir.findFile("$filename.tmp")
-                ?: tmpDir.createFile("$filename.tmp")!!
-
-            try {
-                source.getImage(page, file.length()).use {
-                    it.body.source().saveTo(
-                        // If the server supports partial downloads (HTTP 206),
-                        // append to the existing file.
-                        // Otherwise, start from scratch and overwrite the file.
-                        stream = file.openOutputStream(it.code == 206),
-                    )
-                    val extension = getImageExtension(it, file)
-                    file.renameTo("$filename.$extension")
-                }
-            } catch (e: HttpException) {
-                if (e.code == 416) {
-                    file.delete()
-                }
-                throw e
-            }
-            emit(file)
+        return downloadImageFile(tmpDir, filename, requireNotNull(page.imageUrl)) { offset, validator ->
+            source.getImage(page, offset, validator)
         }
-            // Retry 3 times, waiting 2, 4 and 8 seconds between attempts.
-            .retryWhen { _, attempt ->
-                if (attempt < 3) {
-                    delay((2L shl attempt.toInt()).seconds)
-                    true
-                } else {
-                    false
-                }
-            }
-            .first()
     }
 
     /**
@@ -615,30 +581,25 @@ class Downloader(
      */
     private suspend fun copyImageFromCache(imageUrl: String, tmpDir: UniFile, filename: String): UniFile? {
         val tmpFile = chapterCache.openImage(imageUrl)?.use { input ->
-            // Delete temp file if it exists
-            tmpDir.findFile("$filename.tmp")?.delete()
+            tmpDir.findFile("$filename.tmp")?.let(::deleteTemporaryFile)
+            tmpDir.findFile("$filename.resume.tmp")?.let(::deleteTemporaryFile)
             tmpDir.createFile("$filename.tmp")!!.also { tmpFile ->
-                tmpFile.openOutputStream().use { output ->
-                    input.copyTo(output)
+                try {
+                    tmpFile.openOutputStream().use { output -> input.copyTo(output) }
+                } catch (e: Throwable) {
+                    runCatching { deleteTemporaryFile(tmpFile) }.exceptionOrNull()?.let(e::addSuppressed)
+                    throw e
                 }
             }
         } ?: return null
         chapterCache.removeImage(imageUrl)
-        val extension = tmpFile.openInputStream().use { ImageUtil.findImageType(it) } ?: return tmpFile
-        tmpFile.renameTo("$filename.${extension.extension}")
+        val extension = downloadedImageType(tmpFile.openInputStream())
+        if (extension == null) {
+            deleteTemporaryFile(tmpFile)
+            return null
+        }
+        if (!tmpFile.renameTo("$filename.${extension.extension}")) throw IOException("Could not finalize cached image")
         return tmpFile
-    }
-
-    /**
-     * Returns the extension of the downloaded image from the network response, or if it's null,
-     * analyze the file. If everything fails, assume it's a jpg.
-     *
-     * @param response the network response of the image.
-     * @param file the file where the image is already downloaded.
-     */
-    private fun getImageExtension(response: Response, file: UniFile): String {
-        val mime = response.body.contentType()?.run { if (type == "image") "image/$subtype" else null }
-        return ImageUtil.getExtensionFromMimeType(mime) { file.openInputStream() }
     }
 
     /**
@@ -674,18 +635,6 @@ class Downloader(
     }
 
     /**
-     * Checks if the file name matches a downloaded page image.
-     *
-     * @param fileName Name of the file to check
-     * @param pagePrefix Expected page prefix (e.g., "001")
-     */
-    private fun isDownloadedPageImage(fileName: String, pagePrefix: String): Boolean =
-        !fileName.endsWith(".tmp") && (
-            fileName.startsWith("$pagePrefix.") ||
-                fileName.startsWith("${pagePrefix}__001.")
-            )
-
-    /**
      * Archive the chapter pages as a CBZ.
      */
     private fun archiveChapter(
@@ -693,13 +642,15 @@ class Downloader(
         dirname: String,
         tmpDir: UniFile,
     ) {
-        val zip = mangaDir.createFile("$dirname.cbz$TMP_DIR_SUFFIX")!!
+        val temporaryName = "$dirname.cbz$TMP_DIR_SUFFIX"
+        mangaDir.findFile(temporaryName)?.let(::deleteTemporaryFile)
+        val zip = mangaDir.createFile(temporaryName)!!
         ZipWriter(context, zip).use { writer ->
             tmpDir.listFiles()?.forEach { file ->
                 writer.write(file)
             }
         }
-        zip.renameTo("$dirname.cbz")
+        if (!zip.renameTo("$dirname.cbz")) throw IOException("Could not finalize chapter archive")
         tmpDir.delete()
     }
 
