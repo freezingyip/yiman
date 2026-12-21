@@ -98,11 +98,11 @@ class SyncChaptersWithSource(
         }
 
         // Recognize chapter numbers, from the whole list since names alone don't always tell.
+        val sourceMarksNonChapters =
+            source.id == local.hengdu.reader.ManhuaguiSource.ID || source.id == local.hengdu.reader.BaoziSource.ID
         val recognizedChapters = preparedChapters
             .zip(ChapterRecognition.parseChapterNumbers(manga.title, preparedChapters)) { chapter, numbering ->
-                val isSourceNonChapter =
-                    source.id in setOf(local.hengdu.reader.ManhuaguiSource.ID, local.hengdu.reader.BaoziSource.ID) &&
-                        chapter.chapterNumber == -2.0
+                val isSourceNonChapter = sourceMarksNonChapters && chapter.chapterNumber == -2.0
                 chapter.copy(
                     chapterNumber = if (isSourceNonChapter) {
                         -1.0
@@ -159,9 +159,12 @@ class SyncChaptersWithSource(
         val removedChapters = dbChapters.filterNot { it.url in sourceUrls }
 
         // The source no longer lists these, so their queued downloads could only fail
-        removedChapters.mapNotNull { downloadManager.getQueuedDownloadOrNull(it.id) }
-            .takeIf { it.isNotEmpty() }
-            ?.let { downloadManager.cancelQueuedDownloads(it) }
+        if (removedChapters.isNotEmpty()) {
+            val queuedDownloads = downloadManager.getQueuedDownloadsByChapterId()
+            removedChapters.mapNotNull { queuedDownloads[it.id] }
+                .takeIf { it.isNotEmpty() }
+                ?.let { downloadManager.cancelQueuedDownloads(it) }
+        }
 
         // Return if there's nothing to add, delete, or update to avoid unnecessary db transactions.
         if (newChapters.isEmpty() && removedChapters.isEmpty() && updatedChapters.isEmpty()) {

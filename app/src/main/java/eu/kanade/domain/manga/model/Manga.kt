@@ -44,6 +44,7 @@ fun Manga.toSManga(): SManga = SManga.create().also {
     it.genre = genre.orEmpty().joinToString()
     it.status = status.toInt()
     it.thumbnail_url = thumbnailUrl
+    it.update_strategy = updateStrategy
     it.initialized = initialized
     it.memo = memo
 }

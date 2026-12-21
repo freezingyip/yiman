@@ -49,6 +49,7 @@ class UpdateMangaFromRemote(
             fetchDetails = fetchDetails,
             fetchChapters = fetchChapters,
             manualFetch = manualFetch,
+            fetchWindow = fetchWindow,
         )
     }
 
@@ -122,25 +123,39 @@ class UpdateMangaFromRemote(
 
         val thumbnailUrl = remoteManga.thumbnail_url?.takeIf { it.isNotEmpty() }
 
-        val success = mangaRepository.updateRemote(
-            MangaRemoteUpdate(
-                id = localManga.id,
-                title = title,
-                coverLastModified = coverLastModified,
-                author = remoteManga.author,
-                artist = remoteManga.artist,
-                description = remoteManga.description,
-                genre = remoteManga.getGenres(),
-                thumbnailUrl = thumbnailUrl,
-                status = remoteManga.status.toLong(),
-                updateStrategy = remoteManga.update_strategy,
-                initialized = true,
-                memo = remoteManga.memo,
-            ),
+        val update = MangaRemoteUpdate(
+            id = localManga.id,
+            title = title,
+            coverLastModified = coverLastModified,
+            author = remoteManga.author,
+            artist = remoteManga.artist,
+            description = remoteManga.description,
+            genre = remoteManga.getGenres(),
+            thumbnailUrl = thumbnailUrl,
+            status = remoteManga.status.toLong(),
+            updateStrategy = remoteManga.update_strategy,
+            initialized = true,
+            memo = remoteManga.memo,
         )
-        if (success && title != null) {
+        if (!update.changes(localManga)) return true
+
+        val success = mangaRepository.updateRemote(update)
+        if (success && title != null && title != localManga.title) {
             downloadManager.renameManga(localManga, title)
         }
         return success
     }
 }
+
+internal fun MangaRemoteUpdate.changes(manga: Manga): Boolean =
+    (title != null && title != manga.title) ||
+        (author != null && author != manga.author) ||
+        (artist != null && artist != manga.artist) ||
+        (description != null && description != manga.description) ||
+        (genre != null && genre != manga.genre) ||
+        (thumbnailUrl != null && thumbnailUrl != manga.thumbnailUrl) ||
+        (coverLastModified != null && coverLastModified != manga.coverLastModified) ||
+        status != manga.status ||
+        updateStrategy != manga.updateStrategy ||
+        memo != manga.memo ||
+        initialized != manga.initialized

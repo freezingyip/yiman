@@ -146,14 +146,15 @@ class DownloadCache(
         renewCache()
 
         val mangaDir = rootDownloadsDir.sourceDirs[sourceId]?.mangaDirs?.get(provider.getMangaDirName(mangaTitle))
-        if (mangaDir == null || mangaDir.chapterDirs.isEmpty()) return emptySet()
+        val chapterDirs = mangaDir?.chapterDirs.orEmpty()
+        if (chapterDirs.isEmpty()) return emptySet()
 
-        return chapters
-            .filter { chapter ->
+        return chapters.mapNotNullTo(HashSet()) { chapter ->
+            chapter.id.takeIf {
                 provider.getValidChapterDirNames(chapter.name, chapter.scanlator, chapter.url)
-                    .any { it in mangaDir.chapterDirs }
+                    .any { it in chapterDirs }
             }
-            .mapTo(HashSet()) { it.id }
+        }
     }
 
     /**
