@@ -421,8 +421,8 @@ androidComponents {
     onVariants(selector().withBuildType("release")) { variant ->
         variant.applicationId.set("io.github.freezingyip.yiman")
         variant.outputs.forEach { output ->
-            output.versionCode.set(20)
-            output.versionName.set("0.1.0-preview.20")
+            output.versionCode.set(21)
+            output.versionName.set("0.1.0-preview.21")
         }
     }
 
